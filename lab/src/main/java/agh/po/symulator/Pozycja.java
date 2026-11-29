@@ -7,7 +7,7 @@ public class Pozycja {
 
     private double y;
 
-    public void aktualizujPozycje(double deltaX, double deltaY) {
+    public void aktualizujPozycję(double deltaX, double deltaY) {
         x = x + deltaX;
         y = y + deltaY;
     }
