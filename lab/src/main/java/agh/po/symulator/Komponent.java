@@ -1,8 +1,8 @@
 package agh.po.symulator;
 
 public class Komponent {
-    String producent;
-    String model;
+    private String producent;
+    private String model;
 
     public Komponent() {
 

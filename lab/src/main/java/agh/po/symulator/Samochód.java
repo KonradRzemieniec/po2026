@@ -1,68 +1,33 @@
 package agh.po.symulator;
 
 public class Samochód {
-    private Silnik silnik = new Silnik();
-    private SkrzyniaBiegów skrzynia = new SkrzyniaBiegów();
-    private Pozycja pozycja = new Pozycja();
-
-    public void włącz() {
-        silnik.uruchom();
-    }
-    public void wyłącz() {
-        silnik.zatrzymaj();
-    }
-
-    public static void main(String[] args) {
-        Silnik silnik = new Silnik("BMW", "B58", 7000);
-        Sprzęgło sprzęgło = new Sprzęgło();
-        SkrzyniaBiegów skrzynia = new SkrzyniaBiegów(6, sprzęgło);
-        Pozycja pozycja = new Pozycja();
-
-        Samochód auto = new Samochód(silnik, skrzynia, pozycja);
-
-        auto.włącz();
-
-        sprzęgło.wciśnij();
-        skrzynia.zwiększBieg();
-        skrzynia.zwiększBieg();
-        sprzęgło.zwolnij();
-
-        pozycja.aktualizujPozycję(5, 10);
-
-        System.out.println("Producent: " + silnik.getProducent());
-        System.out.println("Model: " + silnik.getModel());
-        System.out.println("Obroty: " + silnik.getObroty());
-        System.out.println("Bieg: " + skrzynia.getAktualnyBieg());
-        System.out.println("Sprzęgło: " + sprzęgło.isStanSprzęgła());
-        System.out.println("Pozycja: " + pozycja.getPozycja());
-
-        auto.wyłącz();
-
-        silnik.uruchom();
-        silnik.zwiększObroty(1000);
-        silnik.zmniejszObroty(500);
-
-        sprzęgło.wciśnij();
-        skrzynia.zwiększBieg();
-        sprzęgło.zwolnij();
-
-        silnik.zwiększObroty(2000);
-
-        Pozycja cel = new Pozycja(30, 40);
-
-        for (int i = 0; i < 200; i++) {
-            auto.jedźDo(cel);
-            System.out.println(pozycja.getPozycja());
-        }
-    }
+    private final Silnik silnik;
+    private final SkrzyniaBiegów skrzynia;
+    private final Pozycja pozycja;
 
     public Samochód(Silnik silnik, SkrzyniaBiegów skrzynia, Pozycja pozycja) {
         this.silnik = silnik;
         this.skrzynia = skrzynia;
         this.pozycja = pozycja;
     }
-    public Samochód() {
 
+    public Samochód() {
+        this(new Silnik(), new SkrzyniaBiegów(), new Pozycja());
+    }
+
+    public void włącz() {
+        silnik.uruchom();
+    }
+
+    public void wyłącz() {
+        silnik.zatrzymaj();
+
+        Sprzęgło sprzęgło = skrzynia.getSprzęgło();
+        sprzęgło.wciśnij();
+        while (skrzynia.getAktualnyBieg() > 0) {
+            skrzynia.zmniejszBieg();
+        }
+        sprzęgło.zwolnij();
     }
 
     public double getAktPrędkość() {
@@ -73,5 +38,51 @@ public class Samochód {
         pozycja.przemiesc(0.1, getAktPrędkość(), cel);
     }
 
+    private void wypiszStan() {
+        System.out.printf(
+                "Obroty: %d | Bieg: %d | Sprzęgło wciśnięte: %b | Pozycja: %s%n",
+                silnik.getObroty(),
+                skrzynia.getAktualnyBieg(),
+                skrzynia.getSprzęgło().isStanSprzęgła(),
+                pozycja.getPozycja()
+        );
+    }
 
+    public static void main(String[] args) {
+        Silnik silnik = new Silnik("BMW", "B58", 7000);
+        Sprzęgło sprzęgło = new Sprzęgło();
+        SkrzyniaBiegów skrzynia = new SkrzyniaBiegów(6, sprzęgło);
+        Pozycja pozycja = new Pozycja(5, 10);
+        Pozycja cel = new Pozycja(30, 40);
+        Samochód auto = new Samochód(silnik, skrzynia, pozycja);
+
+        System.out.println(silnik.getProducent() + " " + silnik.getModel());
+        auto.włącz();
+        auto.wypiszStan();
+
+        // Próba zmiany biegu przy zwolnionym sprzęgle.
+        try {
+            skrzynia.zwiększBieg();
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
+        }
+
+        sprzęgło.wciśnij();
+        skrzynia.zwiększBieg();
+        skrzynia.zwiększBieg();
+        auto.wypiszStan();
+        sprzęgło.zwolnij();
+
+        silnik.zwiększObroty(2000);
+        silnik.zmniejszObroty(500);
+        auto.wypiszStan();
+
+        while (pozycja.getX() != cel.getX() || pozycja.getY() != cel.getY()) {
+            auto.jedźDo(cel);
+        }
+        auto.wypiszStan();
+
+        auto.wyłącz();
+        auto.wypiszStan();
+    }
 }

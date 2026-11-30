@@ -42,6 +42,9 @@ public class SkrzyniaBiegów extends Komponent{
     }
 
     public SkrzyniaBiegów(int ilośćBiegów, Sprzęgło sprzęgło) {
+        if (ilośćBiegów < 1 || ilośćBiegów >= przełożenia.length) {
+            throw new IllegalArgumentException("Brak przełożeń dla podanej liczby biegów");
+        }
         this.ilośćBiegów = ilośćBiegów;
         this.sprzęgło = sprzęgło;
 
