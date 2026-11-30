@@ -28,5 +28,21 @@ public class Silnik extends Komponent{
     public Silnik() {
 
     }
+    public void zwiększObroty(int ile) {
+        obroty += ile;
+
+        if (obroty > maxObroty) {
+            obroty = maxObroty;
+        }
+    }
+
+    public void zmniejszObroty(int ile) {
+        obroty -= ile;
+
+        if (obroty < 0) {
+            obroty = 0;
+        }
+
+    }
 }
 

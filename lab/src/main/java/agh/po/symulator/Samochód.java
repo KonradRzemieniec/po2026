@@ -37,6 +37,23 @@ public class Samochód {
         System.out.println("Pozycja: " + pozycja.getPozycja());
 
         auto.wyłącz();
+
+        silnik.uruchom();
+        silnik.zwiększObroty(1000);
+        silnik.zmniejszObroty(500);
+
+        sprzęgło.wciśnij();
+        skrzynia.zwiększBieg();
+        sprzęgło.zwolnij();
+
+        silnik.zwiększObroty(2000);
+
+        Pozycja cel = new Pozycja(30, 40);
+
+        for (int i = 0; i < 200; i++) {
+            auto.jedźDo(cel);
+            System.out.println(pozycja.getPozycja());
+        }
     }
 
     public Samochód(Silnik silnik, SkrzyniaBiegów skrzynia, Pozycja pozycja) {
@@ -47,4 +64,14 @@ public class Samochód {
     public Samochód() {
 
     }
+
+    public double getAktPrędkość() {
+        return 0.001 * silnik.getObroty() * skrzynia.getAktPrzełożenie();
+    }
+
+    public void jedźDo(Pozycja cel) {
+        pozycja.przemiesc(0.1, getAktPrędkość(), cel);
+    }
+
+
 }
