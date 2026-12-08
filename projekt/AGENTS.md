@@ -79,6 +79,25 @@ Aktualizuj diagramy, gdy zmienia się architektura projektu.
 
 Nie eksportuj diagramów do plików PNG ani SVG w repozytorium.
 
+### Metodyka projektowania UML
+
+- Uwzględniaj metodykę prowadzącego zawartą w dokumencie
+  Metodyka-UML-Biblioteka-2026.pdf.
+- Wykorzystuj istniejące szablony PlantUML.
+- Grupuj powiązane przypadki użycia w podpakiety.
+- Stosuj left to right direction w diagramie przypadków użycia.
+- Poprawnie stosuj relacje include oraz extend.
+- Twórz przypadki użycia na podstawie wymagania.md.
+- Przygotuj co najmniej dwa diagramy sekwencji
+  najważniejszych przypadków użycia.
+- Uwzględniaj scenariusze alternatywne i obsługę błędów.
+- Wyprowadzaj kandydatów na klasy i metody
+  z diagramów sekwencji.
+- Zachowuj spójność diagramów z implementacją.
+- Oddzielaj model od warstwy prezentacji JavaFX.
+- Uzasadniaj wybór wzorców projektowych.
+- Nie stosuj Singletona ani innych wzorców bez potrzeby.
+
 ## 7. Testowanie
 
 - Twórz testy jednostkowe dla logiki biznesowej.

@@ -1,38 +1,99 @@
+
 @startuml
 left to right direction
 
-' TODO: zastąpcie "Użytkownik" właściwą nazwą aktora (np. Klient, Pracownik,
-' Administrator...) i dodajcie kolejnych aktorów, jeśli ich macie więcej.
-actor "Użytkownik" as User
+title Mini SIEM - Diagram przypadków użycia
 
-package "Nazwa waszej aplikacji" {
+actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
 
-    ' TODO: to są tylko przykładowe, generyczne przypadki użycia.
-    ' Zastąpcie je / dopiszcie własne, dopasowane do waszego tematu projektu.
-    usecase "Zaloguj się" as UC_Login
-    usecase "Przeglądaj dane" as UC_Browse
-    usecase "Dodaj nowy element" as UC_Add
-    usecase "Edytuj istniejący element" as UC_Edit
-    usecase "Usuń element" as UC_Delete
+rectangle "Mini SIEM" {
 
-    User --> UC_Login
-    User --> UC_Browse
-    User --> UC_Add
-    User --> UC_Edit
-    User --> UC_Delete
+    package "Import logów" {
+        ' WF-01, WF-02
+        usecase "Importuj logi" as UC_Import
+        usecase "Parsuj i normalizuj logi" as UC_Parse
+        usecase "Informuj o błędnych\nrekordach" as UC_Errors
+    }
 
-    ' Przykład relacji <<include>> — UC_Add zawsze wymaga bycia zalogowanym.
-    UC_Add .> UC_Login : <<include>>
-    UC_Edit .> UC_Login : <<include>>
-    UC_Delete .> UC_Login : <<include>>
+    package "Analiza bezpieczeństwa" {
+        ' WF-03, WF-04, WF-06
+        usecase "Analizuj zdarzenia" as UC_Analyze
+        usecase "Wykrywaj podejrzaną\naktywność" as UC_Detect
+        usecase "Generuj alerty" as UC_Generate
+    }
+
+    package "Reguły bezpieczeństwa" {
+        ' WF-05
+        usecase "Konfiguruj reguły" as UC_Configure
+        usecase "Przywróć ustawienia\ndomyślne" as UC_Reset
+    }
+
+    package "Historia zdarzeń" {
+        ' WF-07
+        usecase "Przeglądaj zdarzenia" as UC_Events
+        usecase "Wyszukuj, filtruj\ni sortuj zdarzenia" as UC_FilterEvents
+        usecase "Wyświetl szczegóły\nzdarzenia" as UC_EventDetails
+    }
+
+    package "Zarządzanie alertami" {
+        ' WF-08
+        usecase "Przeglądaj alerty" as UC_Alerts
+        usecase "Filtruj alerty" as UC_FilterAlerts
+        usecase "Wyświetl szczegóły\nalertu" as UC_AlertDetails
+        usecase "Oznacz alert jako\nprzeanalizowany" as UC_Review
+    }
+
+    package "Statystyki" {
+        ' WF-09, WF-10
+        usecase "Przeglądaj statystyki\nbezpieczeństwa" as UC_Stats
+    }
 }
 
-' Wskazówki:
-' - left to right direction układa aktorów po lewej, przypadki po prawej
-'   (czytelniejsze przy więcej niż 1 aktorze).
-' - <<include>> = przypadek ZAWSZE wywołuje inny jako swoją część.
-' - <<extend>> = przypadek OPCJONALNIE rozszerza inny, tylko w pewnych warunkach.
-' - Grupujcie powiązane przypadki użycia w podpakiety (package "Nazwa grupy" { ... }),
-'   jeśli macie ich więcej niż 5-6 — tak jak w materiale z zajęć (system biblioteczny).
+' Powiązania aktora z przypadkami użycia
+
+User -- UC_Import
+User -- UC_Analyze
+User -- UC_Configure
+User -- UC_Events
+User -- UC_Alerts
+User -- UC_Review
+User -- UC_Stats
+
+' Import logów
+
+UC_Import .> UC_Parse : <<include>>
+UC_Errors .> UC_Import : <<extend>>
+
+note right of UC_Errors
+    Gdy wystąpią błędne rekordy:
+    - pomiń błędne dane
+    - kontynuuj import
+    - poinformuj użytkownika
+end note
+
+' Analiza bezpieczeństwa
+
+UC_Analyze .> UC_Detect : <<include>>
+UC_Generate .> UC_Analyze : <<extend>>
+
+note right of UC_Generate
+    Gdy wykryto podejrzaną aktywność,
+    dla której nie istnieje jeszcze alert.
+    Nie powielaj istniejących alertów.
+end note
+
+' Konfiguracja reguł
+
+UC_Reset .> UC_Configure : <<extend>>
+
+' Historia zdarzeń
+
+UC_FilterEvents .> UC_Events : <<extend>>
+UC_EventDetails .> UC_Events : <<extend>>
+
+' Zarządzanie alertami
+
+UC_FilterAlerts .> UC_Alerts : <<extend>>
+UC_AlertDetails .> UC_Alerts : <<extend>>
 
 @enduml
