@@ -6,6 +6,7 @@ actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
 box "Wątek JavaFX"
     participant ":ImportView" as View
     participant ":ImportController" as Controller
+    participant ":OperationState" as Operation
 end box
 
 participant ":ImportTask" as Task
@@ -23,16 +24,29 @@ activate View
 alt użytkownik zatwierdził co najmniej jeden plik
     View -> Controller : startImport(files)
     activate Controller
-    Controller -> View : showImportStarted()
-    Controller ->> Task : submit(files, onImportFinished)
-    Controller --> View : import zlecony
+    Controller -> Operation : tryAcquire(IMPORT)
+    activate Operation
+    Operation --> Controller : token operacji / stan zajęty
+    deactivate Operation
+    alt trwa import lub analiza
+        Controller -> View : showOperationInProgress()
+    else uzyskano token operacji
+        Controller -> View : showImportStarted()
+        Controller -> Task : trySubmit(files, onImportFinished)
+        Task --> Controller : przyjęto / odrzucono
+        alt odrzucono zlecenie
+            Controller -> Operation : release(operationToken)
+            Controller -> View : restoreIdleState()
+            Controller -> View : showSubmissionError()
+        end
+    end
     deactivate Controller
 else wybór anulowany lub brak plików
     View --> User : powrót do widoku importu
 end
 deactivate View
 
-opt import został zlecony
+opt przyjęto zlecenie importu
     activate Task
     Task -> Importer : importFiles(files)
     activate Importer
@@ -56,11 +70,18 @@ opt import został zlecony
                     loop dopóki parser nie zgłosił końca danych ani błędu odczytu
                         Importer -> Parser : parseAndNormalizeNext(source)
                         activate Parser
+                        note over Importer, Parser
+                            Zwracaj wyłącznie dozwolone pola właściwe dla rodzaju zdarzenia.
+                            Usuń dane uwierzytelniające przed zwróceniem wyniku.
+                        end note
                         Parser --> Importer : zdarzenie / błędny rekord /\nkoniec danych / błąd odczytu
                         deactivate Parser
 
                         alt poprawne zdarzenie
-                            note right of Importer : Dopisz zdarzenie do wyniku tego pliku.
+                            note right of Importer
+                                Dopisz wyłącznie bezpieczne, znormalizowane pola.
+                                Bez surowej treści i danych uwierzytelniających.
+                            end note
                         else błędny rekord
                             note right of Importer : Odnotuj błąd i pomiń rekord.
                         else koniec danych lub błąd odczytu
@@ -93,6 +114,7 @@ opt import został zlecony
     alt partia zawiera zdarzenia
         Importer -> Repository : saveBatch(events)
         activate Repository
+        note right of Repository : Nadaj trwałe ID najpóźniej przy pierwszym zapisie.
         Repository --> Importer : liczba zapisanych zdarzeń / błąd zapisu
         deactivate Repository
 
@@ -120,9 +142,14 @@ opt import został zlecony
     deactivate Task
     Task ->> Controller : onImportFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
     activate Controller
+    Controller -> Operation : release(operationToken)
     Controller -> View : restoreIdleState()
     activate View
     alt zadanie zwróciło wynik
+        opt potwierdzono zapis nowych zdarzeń
+            Controller -> Controller : refreshOpenDataViews()
+            note right of Controller : Zleć odczyt otwartej historii i dashboardu.
+        end
         Controller -> View : showImportSummary(result)
         opt odnotowano co najmniej jeden błędny rekord
             Controller -> View : showRecordErrors(recordErrors)
@@ -133,6 +160,10 @@ opt import został zlecony
         Controller -> View : showImportFailure()
         View --> User : komunikat o niepowodzeniu importu
     end
+    note over View, Controller
+        Błąd prezentacji nie zmienia potwierdzonego zapisu.
+        Pokaż błąd widoku i umożliw ponowny odczyt.
+    end note
     deactivate View
     deactivate Controller
 end

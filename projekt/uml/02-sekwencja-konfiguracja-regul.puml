@@ -1,0 +1,174 @@
+@startuml
+title Mini SIEM – Konfiguruj reguły
+
+actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
+
+box "Wątek JavaFX"
+    participant ":RuleConfigurationView" as View
+    participant ":RuleConfigurationController" as Controller
+end box
+
+participant ":RuleConfigurationTask" as Task
+participant ":RuleConfigurationPolicy" as Policy
+
+box "Dostęp do danych w wątku roboczym"
+    participant ":RuleConfigurationRepository" as Repository
+end box
+
+User -> View : openConfiguration()
+activate View
+View -> Controller : openEditor()
+activate Controller
+Controller -> Controller : tryBeginSession()
+alt sesja jest już otwarta lub trwa jej ładowanie
+    Controller -> View : focusEditor()
+else rozpoczęto nową sesję
+    Controller -> View : showLoading()
+    Controller -> Task : trySubmitLoad(onLoadFinished)
+    Task --> Controller : przyjęto / odrzucono
+    alt odrzucono zlecenie odczytu
+        Controller -> Controller : endSession()
+        Controller -> View : restoreIdleState()
+        Controller -> View : showSubmissionError()
+    end
+end
+deactivate Controller
+deactivate View
+
+opt przyjęto zlecenie odczytu
+    activate Task
+    Task -> Repository : loadAll()
+    activate Repository
+    Repository --> Task : pełna konfiguracja / brak zapisu / błąd odczytu
+    deactivate Repository
+    note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
+    Task -> Task : enqueueOnFxThread(completion)
+    deactivate Task
+    Task ->> Controller : onLoadFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+    activate Controller
+    activate View
+    Controller -> View : restoreIdleState()
+    alt błąd odczytu lub nieoczekiwany wyjątek
+        Controller -> Controller : endSession()
+        Controller -> View : showLoadError(error)
+        View --> User : komunikat i możliwość ponownego otwarcia
+    else odczyt zakończony poprawnie
+        opt brak zapisanej konfiguracji przed pierwszym zapisem
+            Controller -> Policy : createDefaults()
+            activate Policy
+            Policy --> Controller : ustawienia domyślne
+            deactivate Policy
+        end
+        note right of Controller : Utwórz niezależną kopię roboczą.
+        Controller -> View : showDraft(draft)
+        alt formularz wyświetlono
+            View --> User : formularz trzech reguł WF-04
+        else błąd prezentacji formularza
+            Controller -> Controller : endSession()
+            Controller -> View : restoreIdleState()
+            Controller -> View : showLoadError(error)
+        end
+    end
+    deactivate View
+    deactivate Controller
+end
+
+loop dopóki edytor tej sesji jest otwarty
+    alt użytkownik zmienia parametry reguły
+        User -> View : editRule(ruleId, changes)
+        activate View
+        View -> Controller : updateDraft(ruleId, changes)
+        activate Controller
+        Controller --> View : kopia robocza zaktualizowana
+        deactivate Controller
+        deactivate View
+    else użytkownik wybiera przywrócenie ustawień domyślnych
+        group Punkt rozszerzenia – Przywróć ustawienia domyślne
+            User -> View : requestDefaults()
+            activate View
+            View -> Controller : resetDraft()
+            activate Controller
+            Controller -> Policy : createDefaults()
+            activate Policy
+            Policy --> Controller : ustawienia domyślne
+            deactivate Policy
+            note right of Controller : Zastąp tylko kopię roboczą.
+            Controller -> View : showDraft(draft)
+            deactivate Controller
+            deactivate View
+        end
+    else użytkownik anuluje edycję
+        User -> View : cancelEditing()
+        activate View
+        View -> Controller : discardDraft()
+        activate Controller
+        Controller -> Controller : endSession()
+        Controller -> View : closeEditor()
+        deactivate Controller
+        deactivate View
+    else użytkownik wybiera zapis
+        User -> View : requestSave()
+        activate View
+        View -> Controller : saveDraft()
+        activate Controller
+        Controller -> View : showSaving()
+        note over View, Controller
+            Wstrzymaj edycję, anulowanie i ponowny zapis w tym edytorze.
+            Pozostały interfejs działa dalej.
+        end note
+        Controller -> Task : trySubmitSave(draftSnapshot, onSaveFinished)
+        Task --> Controller : przyjęto / odrzucono
+        alt odrzucono zlecenie zapisu
+            Controller -> View : restoreIdleState()
+            Controller -> View : showSubmissionError()
+        end
+        deactivate Controller
+        deactivate View
+
+        opt przyjęto zlecenie zapisu
+            activate Task
+            Task -> Policy : validate(draftSnapshot)
+            activate Policy
+            Policy --> Task : poprawne ustawienia / błędy parametrów
+            deactivate Policy
+
+            opt wszystkie parametry są poprawne
+                Task -> Repository : saveAll(draftSnapshot)
+                activate Repository
+                note right of Repository
+                    Atomowo zastąp zapisaną konfigurację.
+                    Po błędzie zachowaj poprzednią konfigurację.
+                    Trwająca analiza zachowuje pobrane ustawienia.
+                end note
+                Repository --> Task : potwierdzenie zapisu / błąd zapisu
+                deactivate Repository
+            end
+
+            note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
+            Task -> Task : enqueueOnFxThread(completion)
+            deactivate Task
+            Task ->> Controller : onSaveFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+            activate Controller
+            activate View
+            Controller -> View : restoreIdleState()
+            alt wykryto błędy parametrów
+                Controller -> View : showValidationErrors(errors)
+                note over View, Controller : Zachowaj sesję i tę samą kopię roboczą.
+            else zapis został potwierdzony
+                Controller -> Controller : endSession()
+                Controller -> View : closeEditor()
+                Controller -> View : showSaveConfirmation()
+                note over View, Controller
+                    Błąd prezentacji nie zmienia zapisu.
+                    Pokaż błąd widoku i umożliw ponowny odczyt.
+                end note
+            else błąd zapisu lub nieoczekiwany wyjątek
+                Controller -> View : showSaveError(error)
+                note over View, Controller : Zachowaj sesję i tę samą kopię roboczą.
+            end
+            deactivate View
+            deactivate Controller
+        end
+    end
+end
+@enduml

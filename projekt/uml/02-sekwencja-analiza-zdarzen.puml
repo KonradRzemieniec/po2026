@@ -1,0 +1,175 @@
+@startuml
+title Mini SIEM – Analizuj zdarzenia
+
+actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
+
+box "Wątek JavaFX"
+    participant ":AnalysisView" as View
+    participant ":AnalysisController" as Controller
+    participant ":OperationState" as Operation
+end box
+
+participant ":AnalysisTask" as Task
+
+box "Wątek roboczy"
+    participant ":DetectionEngine" as Engine
+    participant ":EventRepository" as Events
+    participant ":RuleConfigurationRepository" as Config
+    participant ":RuleConfigurationPolicy" as Policy
+    participant ":DetectionRule" as Rule
+    participant ":AlertRepository" as Alerts
+end box
+
+User -> View : requestAnalysis()
+activate View
+View -> Controller : startAnalysis()
+activate Controller
+Controller -> Operation : tryAcquire(ANALYSIS)
+activate Operation
+Operation --> Controller : token operacji / stan zajęty
+deactivate Operation
+alt trwa import lub analiza
+    Controller -> View : showOperationInProgress()
+    View --> User : informacja o trwającej operacji
+else uzyskano token operacji
+    Controller -> View : showAnalysisStarted()
+    Controller -> Task : trySubmit(onAnalysisFinished)
+    Task --> Controller : przyjęto / odrzucono
+    alt odrzucono zlecenie
+        Controller -> Operation : release(operationToken)
+        Controller -> View : restoreIdleState()
+        Controller -> View : showSubmissionError()
+    end
+end
+deactivate Controller
+deactivate View
+
+opt przyjęto zlecenie analizy
+    activate Task
+    Task -> Engine : analyze()
+    activate Engine
+    Engine -> Config : loadActiveConfigurations()
+    activate Config
+    Config --> Engine : ustawienia aktywnych reguł / brak zapisu / błąd odczytu
+    deactivate Config
+
+    opt brak zapisu przed pierwszą konfiguracją
+        Engine -> Policy : createDefaults()
+        activate Policy
+        Policy --> Engine : ustawienia domyślne
+        deactivate Policy
+        note right of Engine : Do oceny wybierz aktywne reguły domyślne.
+    end
+
+    opt uzyskano ustawienia aktywnych reguł
+        note right of Engine : Ustawienia są stałe dla tego uruchomienia.
+        Engine -> Events : findAll()
+        activate Events
+        Events --> Engine : cała zapisana historia zdarzeń / błąd odczytu
+        deactivate Events
+    end
+
+    alt błąd odczytu konfiguracji lub zdarzeń
+        note right of Engine : Zakończ analizę i wskaż niedostępne dane.
+    else brak zapisanych zdarzeń
+        note right of Engine : Zwróć informację o pustej historii.
+    else brak aktywnych reguł
+        note right of Engine : Zwróć informację o braku aktywnych reguł.
+    else są zdarzenia i aktywne reguły
+        group Wykrywaj podejrzaną aktywność
+            loop dla każdej aktywnej reguły, dopóki ocena przebiega poprawnie
+                Engine -> Rule : evaluate(events, configuration)
+                activate Rule
+                note over Engine, Rule
+                    Wspólny interfejs obsługuje trzy reguły WF-04.
+                    Blokowany adres IP jest oceniany dla pojedynczego połączenia.
+                    Wielokrotne nieudane logowania i próby połączeń z wieloma
+                    różnymi portami są oceniane jako sekwencje w czasie.
+                    Reguła pomija zdarzenia bez wymaganych pól.
+                end note
+                Rule --> Engine : wykrycia z powiązanymi zdarzeniami / błąd oceny
+                deactivate Rule
+            end
+        end
+
+        alt błąd oceny reguły
+            note right of Engine : Przerwij analizę przed zapisem alertów.
+        else brak wykryć
+            note right of Engine : Zwróć wynik bez nowych alertów.
+        else wykryto podejrzaną aktywność
+            Engine -> Engine : buildDetectionKeys(detections)
+            note right of Engine
+                Klucz zawiera identyfikator reguły i posortowaną listę
+                unikalnych identyfikatorów powiązanych zdarzeń.
+                Policz i pomiń powtórzenia w bieżącym wyniku.
+            end note
+            Engine -> Alerts : findExistingKeys(keys)
+            activate Alerts
+            Alerts --> Engine : istniejące klucze / błąd odczytu
+            deactivate Alerts
+
+            alt błąd odczytu kluczy alertów
+                note right of Engine : Zakończ analizę bez zapisu alertów.
+            else dla wszystkich kluczy istnieją już alerty
+                note right of Engine : Policz duplikaty i zwróć zero nowych alertów.
+            else co najmniej jedno wykrycie nie ma alertu
+                group Punkt rozszerzenia – Generuj alerty
+                    Engine -> Engine : createAlerts(newDetections)
+                    note right of Engine : Policz wykrycia z istniejącymi alertami.\nNowe alerty WF-06 mają status nieprzeanalizowany.
+                    Engine -> Alerts : saveNewBatch(alerts)
+                    activate Alerts
+                    note right of Alerts
+                        Zapis nowych alertów jest atomowy.
+                        Repozytorium gwarantuje unikalność kluczy
+                        i pomija duplikaty. Istniejące alerty
+                        zachowują dane oraz status.
+                    end note
+                    Alerts --> Engine : liczba zapisanych alertów i pominiętych duplikatów\n/ błąd zapisu
+                    deactivate Alerts
+
+                    alt zapis potwierdzony
+                        note right of Engine
+                            Uwzględnij potwierdzone zapisy oraz duplikaty
+                            rozpoznane przed zapisem i podczas zapisu.
+                        end note
+                    else błąd zapisu
+                        note right of Engine
+                            Zwróć błąd zapisu, zero nowych alertów
+                            i liczbę duplikatów ustaloną przed zapisem.
+                        end note
+                    end
+                end
+            end
+        end
+    end
+
+    Engine --> Task : wynik analizy / nieoczekiwany wyjątek
+    deactivate Engine
+
+    Task -> Task : enqueueOnFxThread(completion)
+    note left of Task : Umieść obsługę zakończenia\nw kolejce wątku JavaFX.
+    deactivate Task
+    Task ->> Controller : onAnalysisFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+    activate Controller
+    Controller -> Operation : release(operationToken)
+    Controller -> View : restoreIdleState()
+    activate View
+    alt zadanie zwróciło wynik
+        opt potwierdzono zapis nowych alertów
+            Controller -> Controller : refreshOpenDataViews()
+            note right of Controller : Zleć odczyt otwartej listy alertów i dashboardu.
+        end
+        Controller -> View : showAnalysisSummary(result)
+        View --> User : podsumowanie analizy lub informacja o błędzie
+    else zadanie zakończyło się nieoczekiwanym wyjątkiem
+        Controller -> View : showAnalysisFailure()
+        View --> User : komunikat o niepowodzeniu analizy
+    end
+    note over View, Controller
+        Błąd prezentacji nie zmienia potwierdzonego zapisu.
+        Pokaż błąd widoku i umożliw ponowny odczyt.
+    end note
+    deactivate View
+    deactivate Controller
+end
+@enduml

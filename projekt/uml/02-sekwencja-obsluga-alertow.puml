@@ -1,0 +1,188 @@
+@startuml
+title Mini SIEM – Przeglądanie i obsługa alertów
+
+actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
+
+box "Wątek JavaFX"
+    participant ":AlertView" as View
+    participant ":AlertController" as Controller
+end box
+
+participant ":AlertTask" as Task
+
+box "Wątek roboczy"
+    participant ":AlertRepository" as Alerts
+    participant ":EventRepository" as Events
+end box
+
+note over View, Controller
+    Podczas zadania widok alertów wstrzymuje kolejne akcje na tym widoku.
+    Pozostały interfejs działa dalej.
+end note
+
+loop dla kolejnych akcji użytkownika w widoku alertów
+    alt użytkownik otwiera listę lub zmienia filtry
+        group Przeglądaj alerty
+            User -> View : requestAlertList(criteria)
+            activate View
+            opt użytkownik wybrał filtrowanie
+                note over User, View
+                    Punkt rozszerzenia „Filtrowanie listy”.
+                    «extend» Filtruj alerty
+                    Kryteria obejmują ważność, rodzaj zagrożenia i czas wykrycia.
+                end note
+            end
+            View -> Controller : loadAlerts(criteria)
+            activate Controller
+            Controller -> View : showBusy()
+            Controller -> Task : trySubmitList(criteria, onListFinished)
+            Task --> Controller : przyjęto / odrzucono
+            alt odrzucono zlecenie
+                Controller -> View : restoreIdleState()
+                Controller -> View : showSubmissionError()
+            end
+            deactivate Controller
+            deactivate View
+
+            opt przyjęto zlecenie
+                activate Task
+                Task -> Alerts : findAlerts(criteria)
+                activate Alerts
+                Alerts --> Task : alerty z aktualnym statusem / pusta lista / błąd odczytu
+                deactivate Alerts
+                note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
+                Task -> Task : enqueueOnFxThread(completion)
+                deactivate Task
+                Task ->> Controller : onListFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+                activate Controller
+                activate View
+                Controller -> View : restoreIdleState()
+                alt błąd odczytu listy lub nieoczekiwany wyjątek
+                    Controller -> View : showReadError(error)
+                    note over View, Controller : Zachowaj ostatnią poprawną listę i jej filtry.
+                else brak alertów przy pustych kryteriach
+                    Controller -> View : showEmptyList(reason)
+                    View --> User : brak zapisanych alertów
+                else brak alertów pasujących do kryteriów
+                    Controller -> View : showEmptyList(reason)
+                    View --> User : brak wyników filtrowania
+                else odczytano alerty
+                    Controller -> View : showAlertList(alerts, criteria)
+                    View --> User : lista alertów i ich statusy
+                end
+                deactivate View
+                deactivate Controller
+            end
+        end
+    else użytkownik wybiera szczegóły alertu
+        group Wyświetl szczegóły alertu – rozszerzenie przeglądania
+            User -> View : requestAlertDetails(alertId)
+            activate View
+            note over User, View
+                Punkt rozszerzenia „Wybór alertu do podglądu”.
+                «extend» Wyświetl szczegóły alertu
+            end note
+            View -> Controller : loadAlertDetails(alertId)
+            activate Controller
+            Controller -> View : showBusy()
+            Controller -> Task : trySubmitDetails(alertId, onDetailsFinished)
+            Task --> Controller : przyjęto / odrzucono
+            alt odrzucono zlecenie
+                Controller -> View : restoreIdleState()
+                Controller -> View : showSubmissionError()
+            end
+            deactivate Controller
+            deactivate View
+
+            opt przyjęto zlecenie
+                activate Task
+                Task -> Alerts : findById(alertId)
+                activate Alerts
+                Alerts --> Task : alert i identyfikatory zdarzeń / brak alertu / błąd odczytu
+                deactivate Alerts
+                opt odczytano alert z identyfikatorami powiązanych zdarzeń
+                    Task -> Events : findByIds(eventIds)
+                    activate Events
+                    Events --> Task : dostępne zdarzenia i brakujące ID / błąd odczytu
+                    deactivate Events
+                end
+                note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
+                Task -> Task : enqueueOnFxThread(completion)
+                deactivate Task
+                Task ->> Controller : onDetailsFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+                activate Controller
+                activate View
+                Controller -> View : restoreIdleState()
+                alt nie uzyskano alertu lub wystąpił nieoczekiwany wyjątek
+                    Controller -> View : showReadError(error)
+                else odczytano dane alertu
+                    Controller -> View : showAlertDetails(alert, events)
+                    note over View, Controller : Pokaż dane WF-06 oraz bieżący status alertu.
+                    alt błąd odczytu powiązanych zdarzeń
+                        Controller -> View : showRelatedEventsError()
+                    else odczyt poprawny, ale brakuje zdarzeń
+                        Controller -> View : showMissingEvents(missingIds)
+                    end
+                    View --> User : szczegóły bez zmiany statusu
+                end
+                deactivate View
+                deactivate Controller
+            end
+        end
+    else użytkownik wybiera oznaczenie wskazanego alertu
+        group Oznacz alert jako przeanalizowany – samodzielny przypadek użycia
+            User -> View : requestReview(alertId)
+            activate View
+            View -> Controller : markAlertAsReviewed(alertId)
+            activate Controller
+            Controller -> View : showBusy()
+            Controller -> Task : trySubmitReview(alertId, onReviewFinished)
+            Task --> Controller : przyjęto / odrzucono
+            alt odrzucono zlecenie
+                Controller -> View : restoreIdleState()
+                Controller -> View : showSubmissionError()
+            end
+            deactivate Controller
+            deactivate View
+
+            opt przyjęto zlecenie
+                activate Task
+                Task -> Alerts : markAsReviewed(alertId)
+                activate Alerts
+                note right of Alerts
+                    Zapisz trwale tylko zmianę statusu.
+                    Gdy alert jest już przeanalizowany, pomiń zapis.
+                    W razie błędu zachowaj poprzedni stan.
+                end note
+                Alerts --> Task : alert po zapisie / już przeanalizowany /\nbrak alertu / błąd zapisu
+                deactivate Alerts
+                note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
+                Task -> Task : enqueueOnFxThread(completion)
+                deactivate Task
+                Task ->> Controller : onReviewFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+                activate Controller
+                activate View
+                Controller -> View : restoreIdleState()
+                alt potwierdzono zapis statusu
+                    Controller -> View : refreshAlert(alert)
+                    note over View, Controller
+                        Odśwież wiersz i otwarte szczegóły tego alertu.
+                        Zachowaj zastosowane filtry.
+                    end note
+                    View --> User : alert oznaczony jako przeanalizowany
+                    note over View, Controller
+                        Błąd prezentacji nie zmienia zapisanego statusu.
+                        Pokaż błąd widoku i umożliw ponowny odczyt.
+                    end note
+                else alert był już przeanalizowany
+                    Controller -> View : showAlreadyReviewed()
+                else alert niedostępny lub wystąpił błąd zadania
+                    Controller -> View : showReviewError(error)
+                end
+                deactivate View
+                deactivate Controller
+            end
+        end
+    end
+end
+@enduml
