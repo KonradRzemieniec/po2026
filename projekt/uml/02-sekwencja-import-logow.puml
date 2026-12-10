@@ -1,0 +1,139 @@
+@startuml
+title Mini SIEM – Importuj logi
+
+actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
+
+box "Wątek JavaFX"
+    participant ":ImportView" as View
+    participant ":ImportController" as Controller
+end box
+
+participant ":ImportTask" as Task
+
+box "Wątek roboczy"
+    participant ":LogImporter" as Importer
+    participant ":LogFileReader" as Reader
+    participant ":LogParser" as Parser
+    participant ":EventRepository" as Repository
+end box
+
+User -> View : selectFiles()
+activate View
+
+alt użytkownik zatwierdził co najmniej jeden plik
+    View -> Controller : startImport(files)
+    activate Controller
+    Controller -> View : showImportStarted()
+    Controller ->> Task : submit(files, onImportFinished)
+    Controller --> View : import zlecony
+    deactivate Controller
+else wybór anulowany lub brak plików
+    View --> User : powrót do widoku importu
+end
+deactivate View
+
+opt import został zlecony
+    activate Task
+    Task -> Importer : importFiles(files)
+    activate Importer
+
+    loop dla każdego wybranego pliku
+        Importer -> Reader : open(file)
+        activate Reader
+        Reader --> Importer : źródło i próbka / błąd otwarcia lub odczytu
+        deactivate Reader
+
+        alt otwarto źródło i odczytano próbkę
+            opt plik zawiera dane
+                loop dla kolejnych dostępnych parserów, do pierwszego dopasowania
+                    Importer -> Parser : matches(sample)
+                    activate Parser
+                    Parser --> Importer : pasuje / nie pasuje
+                    deactivate Parser
+                end
+
+                alt dopasowano parser
+                    loop dopóki parser nie zgłosił końca danych ani błędu odczytu
+                        Importer -> Parser : parseAndNormalizeNext(source)
+                        activate Parser
+                        Parser --> Importer : zdarzenie / błędny rekord /\nkoniec danych / błąd odczytu
+                        deactivate Parser
+
+                        alt poprawne zdarzenie
+                            note right of Importer : Dopisz zdarzenie do wyniku tego pliku.
+                        else błędny rekord
+                            note right of Importer : Odnotuj błąd i pomiń rekord.
+                        else koniec danych lub błąd odczytu
+                            note right of Importer : Zakończ pętlę dla tego pliku.\nNie wywołuj ponownie parsera.
+                        end
+                    end
+
+                    alt osiągnięto koniec danych
+                        note right of Importer : Dołącz zdarzenia z pliku do partii.
+                    else błąd odczytu w trakcie pliku
+                        note right of Importer
+                            Odnotuj problem i odrzuć zdarzenia z pliku.
+                            Zachowaj informacje o wykrytych błędnych rekordach.
+                        end note
+                    end
+                else brak pasującego parsera
+                    note right of Importer : Odnotuj nieobsługiwany plik.
+                end
+            end
+
+            Importer -> Reader : close(source)
+            activate Reader
+            Reader --> Importer : źródło zamknięte
+            deactivate Reader
+        else błąd otwarcia lub odczytu próbki
+            note right of Importer : Odnotuj problem i pomiń plik.
+        end
+    end
+
+    alt partia zawiera zdarzenia
+        Importer -> Repository : saveBatch(events)
+        activate Repository
+        Repository --> Importer : liczba zapisanych zdarzeń / błąd zapisu
+        deactivate Repository
+
+        alt zapis potwierdzony
+            note right of Importer : Uwzględnij potwierdzoną liczbę zdarzeń.
+        else zapis nie powiódł się
+            note over Importer, Repository
+                Odnotuj błąd i zero zapisanych zdarzeń.
+                Zapis partii jest atomowy. Wcześniejsza historia pozostaje dostępna.
+            end note
+        end
+    else pusta partia
+        note right of Importer : Uwzględnij zero zapisanych zdarzeń.
+    end
+
+    Importer --> Task : wynik importu / nieoczekiwany wyjątek
+    deactivate Importer
+    note over Task, Importer
+        Po nieoczekiwanym wyjątku importer zwalnia otwarte źródło.
+        Zadanie przekazuje do GUI wynik albo informację o niepowodzeniu.
+    end note
+
+    Task -> Task : enqueueOnFxThread(completion)
+    note left of Task : Umieść obsługę zakończenia\nw kolejce wątku JavaFX.
+    deactivate Task
+    Task ->> Controller : onImportFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+    activate Controller
+    Controller -> View : restoreIdleState()
+    activate View
+    alt zadanie zwróciło wynik
+        Controller -> View : showImportSummary(result)
+        opt odnotowano co najmniej jeden błędny rekord
+            Controller -> View : showRecordErrors(recordErrors)
+            note over Controller, View : Punkt rozszerzenia „Prezentacja wyniku importu”.
+        end
+        View --> User : podsumowanie importu
+    else zadanie zakończyło się nieoczekiwanym wyjątkiem
+        Controller -> View : showImportFailure()
+        View --> User : komunikat o niepowodzeniu importu
+    end
+    deactivate View
+    deactivate Controller
+end
+@enduml
