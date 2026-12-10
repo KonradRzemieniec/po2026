@@ -8,9 +8,10 @@ box "Wątek JavaFX"
     participant ":AlertController" as Controller
 end box
 
-participant ":AlertTask" as Task
+participant ":BackgroundTasks" as Task
 
 box "Wątek roboczy"
+    participant ":AlertService" as Service
     participant ":AlertRepository" as Alerts
     participant ":EventRepository" as Events
 end box
@@ -29,15 +30,15 @@ loop dla kolejnych akcji użytkownika w widoku alertów
                 note over User, View
                     Punkt rozszerzenia „Filtrowanie listy”.
                     «extend» Filtruj alerty
-                    Kryteria obejmują ważność, rodzaj zagrożenia i czas wykrycia.
+                    Kryteria obejmują ważność, rodzaj zagrożenia (RuleId) i czas wykrycia.
                 end note
             end
             View -> Controller : loadAlerts(criteria)
             activate Controller
             Controller -> View : showBusy()
-            Controller -> Task : trySubmitList(criteria, onListFinished)
+            Controller -> Task : trySubmit(() => alerts.findAlerts(criteria), onListFinished)
             Task --> Controller : przyjęto / odrzucono
-            alt odrzucono zlecenie
+            alt wyjątek przed przyjęciem lub odrzucono zlecenie
                 Controller -> View : restoreIdleState()
                 Controller -> View : showSubmissionError()
             end
@@ -51,7 +52,7 @@ loop dla kolejnych akcji użytkownika w widoku alertów
                 Alerts --> Task : alerty z aktualnym statusem / pusta lista / błąd odczytu
                 deactivate Alerts
                 note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
-                Task -> Task : enqueueOnFxThread(completion)
+                Task -> Task : enqueueOnFxThread(action)
                 deactivate Task
                 Task ->> Controller : onListFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
                 activate Controller
@@ -85,9 +86,9 @@ loop dla kolejnych akcji użytkownika w widoku alertów
             View -> Controller : loadAlertDetails(alertId)
             activate Controller
             Controller -> View : showBusy()
-            Controller -> Task : trySubmitDetails(alertId, onDetailsFinished)
+            Controller -> Task : trySubmit(() => service.loadAlertDetails(alertId), onDetailsFinished)
             Task --> Controller : przyjęto / odrzucono
-            alt odrzucono zlecenie
+            alt wyjątek przed przyjęciem lub odrzucono zlecenie
                 Controller -> View : restoreIdleState()
                 Controller -> View : showSubmissionError()
             end
@@ -96,18 +97,22 @@ loop dla kolejnych akcji użytkownika w widoku alertów
 
             opt przyjęto zlecenie
                 activate Task
-                Task -> Alerts : findById(alertId)
+                Task -> Service : loadAlertDetails(alertId)
+                activate Service
+                Service -> Alerts : findById(alertId)
                 activate Alerts
-                Alerts --> Task : alert i identyfikatory zdarzeń / brak alertu / błąd odczytu
+                Alerts --> Service : alert i identyfikatory zdarzeń / brak alertu / błąd odczytu
                 deactivate Alerts
                 opt odczytano alert z identyfikatorami powiązanych zdarzeń
-                    Task -> Events : findByIds(eventIds)
+                    Service -> Events : findByIds(eventIds)
                     activate Events
-                    Events --> Task : dostępne zdarzenia i brakujące ID / błąd odczytu
+                    Events --> Service : dostępne zdarzenia i brakujące ID / błąd odczytu
                     deactivate Events
                 end
+                Service --> Task : szczegóły / brak alertu / wyjątek
+                deactivate Service
                 note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
-                Task -> Task : enqueueOnFxThread(completion)
+                Task -> Task : enqueueOnFxThread(action)
                 deactivate Task
                 Task ->> Controller : onDetailsFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
                 activate Controller
@@ -136,9 +141,9 @@ loop dla kolejnych akcji użytkownika w widoku alertów
             View -> Controller : markAlertAsReviewed(alertId)
             activate Controller
             Controller -> View : showBusy()
-            Controller -> Task : trySubmitReview(alertId, onReviewFinished)
+            Controller -> Task : trySubmit(() => alerts.markAsReviewed(alertId), onReviewFinished)
             Task --> Controller : przyjęto / odrzucono
-            alt odrzucono zlecenie
+            alt wyjątek przed przyjęciem lub odrzucono zlecenie
                 Controller -> View : restoreIdleState()
                 Controller -> View : showSubmissionError()
             end
@@ -157,7 +162,7 @@ loop dla kolejnych akcji użytkownika w widoku alertów
                 Alerts --> Task : alert po zapisie / już przeanalizowany /\nbrak alertu / błąd zapisu
                 deactivate Alerts
                 note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
-                Task -> Task : enqueueOnFxThread(completion)
+                Task -> Task : enqueueOnFxThread(action)
                 deactivate Task
                 Task ->> Controller : onReviewFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
                 activate Controller
@@ -167,7 +172,7 @@ loop dla kolejnych akcji użytkownika w widoku alertów
                     Controller -> View : refreshAlert(alert)
                     note over View, Controller
                         Odśwież wiersz i otwarte szczegóły tego alertu.
-                        Zachowaj zastosowane filtry.
+                        Obsłuż błąd każdego odświeżenia osobno i zachowaj filtry.
                     end note
                     View --> User : alert oznaczony jako przeanalizowany
                     note over View, Controller

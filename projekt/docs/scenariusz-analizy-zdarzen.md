@@ -11,7 +11,7 @@ Scenariusz obejmuje wykrywanie według WF-03 i WF-04, ustawienia reguł według 
 ## Scenariusz podstawowy
 
 1. Użytkownik ręcznie wybiera „Analizuj zdarzenia”. Kontroler jednym wywołaniem `OperationState.tryAcquire(ANALYSIS)` sprawdza i zajmuje stan współdzielony z importem. Po uzyskaniu tokenu widok sygnalizuje rozpoczęcie, a kontroler zleca pracę w tle.
-2. Na początku zadania `DetectionEngine` pobiera ustawienia przez `RuleConfigurationRepository.loadActiveConfigurations()` i całą zapisaną historię przez `EventRepository`. Przed pierwszym zapisem ustawień wybiera aktywne reguły z tej samej definicji domyślnej `RuleConfigurationPolicy.createDefaults()`, której używa edytor. Błąd odczytu istniejącego zapisu kończy analizę. Ustawienia są niezmienne dla danego uruchomienia.
+2. Na początku zadania `DetectionEngine` pobiera ustawienia przez `RuleConfigurationRepository.loadActiveConfigurations()` i po ustaleniu co najmniej jednej aktywnej reguły pobiera całą zapisaną historię przez `EventRepository`. Przed pierwszym zapisem ustawień wybiera aktywne reguły z tej samej definicji domyślnej `RuleConfigurationPolicy.createDefaults()`, której używa edytor. Błąd odczytu istniejącego zapisu kończy analizę. Ustawienia są niezmienne dla danego uruchomienia.
 3. Silnik wykonuje dołączony przypadek „Wykrywaj podejrzaną aktywność” (`«include»`). Dla każdej aktywnej reguły wywołuje `evaluate(events, configuration)` przez wspólny interfejs `DetectionRule`. Konkretna implementacja ocenia zdarzenia według swojej konfiguracji i zwraca wykrycia z powiązanymi zdarzeniami. Pomija zdarzenia, w których brakuje wymaganych przez nią pól. Kolejną regułę można dodać przez udostępnienie implementacji tego samego interfejsu i jej konfiguracji.
 
    | Reguła WF-04 | Wykrywana aktywność |
@@ -29,7 +29,7 @@ Scenariusz obejmuje wykrywanie według WF-03 i WF-04, ustawienia reguł według 
 | Sytuacja | Przebieg |
 |---|---|
 | Import lub analiza już trwa | Wspólny stan jest zajęty. Kontroler informuje o trwającej operacji. |
-| Odrzucenie zlecenia | Kontroler od razu zwalnia token, przywraca gotowość widoku i wyświetla komunikat. |
+| Odrzucenie lub wyjątek przed przyjęciem zlecenia | Kontroler od razu zwalnia token, przywraca gotowość widoku i wyświetla komunikat. |
 | Błąd odczytu konfiguracji, zdarzeń lub kluczy alertów | Silnik kończy zadanie przed zapisem i wskazuje dane, których nie udało się odczytać. |
 | Brak zdarzeń | Silnik pomija ocenę reguł. Wynik informuje o pustej historii zdarzeń. |
 | Brak aktywnych reguł | Silnik pomija ocenę. Wynik informuje o braku aktywnych reguł. |
@@ -44,11 +44,13 @@ Przyjęte zadanie stosuje wspólny mechanizm zakończenia i odświeżania widok�
 
 ## Punkt rozszerzenia
 
-**Po wykryciu aktywności i sprawdzeniu istniejących alertów**, w kroku 5. Rozszerzenie „Generuj alerty” (`«extend»`) uruchamia się, gdy pozostało co najmniej jedno wykrycie bez odpowiadającego mu alertu. Nowy alert zawiera unikalny identyfikator, nazwę i opis zagrożenia, czas wykrycia, poziom ważności, powiązane zdarzenia, adres IP źródła, jeśli jest dostępny, oraz identyfikację reguły.
+**Po wykryciu aktywności i sprawdzeniu istniejących alertów**, w kroku 5. Rozszerzenie „Generuj alerty” (`«extend»`) uruchamia się, gdy pozostało co najmniej jedno wykrycie bez odpowiadającego mu alertu. Nowy alert zawiera unikalny identyfikator, nazwę i opis zagrożenia, czas wykrycia, poziom ważności, powiązane zdarzenia, adres IP źródła, jeśli jest dostępny, oraz stabilny `RuleId`, który określa rodzaj zagrożenia niezależnie od prezentowanej nazwy.
+
+Kontroler przechwytuje dokładnie token zwrócony przez `tryAcquire()`. Do chwili przyjęcia zadania zwalnia go w `finally` także po wyjątku podczas przygotowania widoku, callbacku lub zlecenia. Po przyjęciu odpowiedzialność przejmuje jeden callback JavaFX, który zwalnia przechwycony token przed prezentacją wyniku. Po potwierdzeniu zapisu `OpenDataViews` niezależnie zleca odświeżenie listy i dashboardu. Błąd jednego widoku pozostawia wynik zapisu i obsługę drugiego widoku bez zmian.
 
 ## Deduplikacja i warunki końcowe
 
-- Klucz wykrycia składa się ze stabilnego identyfikatora reguły i posortowanej listy unikalnych identyfikatorów powiązanych zdarzeń. Identyfikatory zdarzeń są trwałe i unikalne, a identyfikator reguły jest niezależny od nazwy i ustawień.
+- Klucz wykrycia składa się ze stabilnego identyfikatora reguły `RuleId` i posortowanej listy unikalnych identyfikatorów powiązanych zdarzeń. Identyfikatory zdarzeń są trwałe i unikalne, a identyfikator reguły jest niezależny od nazwy i ustawień.
 - Zapis nowych alertów jest atomowy. Repozytorium pomija istniejące klucze bez nadpisywania alertów. Wcześniejsze alerty zachowują swoje dane i status, w tym oznaczenie jako przeanalizowane.
 - Potwierdzone alerty są dostępne w lokalnej historii także po ponownym uruchomieniu aplikacji. Użytkownik widzi wynik lub komunikat o błędzie i może ponownie uruchomić operację.
 

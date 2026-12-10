@@ -1,0 +1,9 @@
+@startuml
+!$partialModel = 1
+!include 03-diagram-klas.puml
+title Mini SIEM – Przypadki użycia i repozytoria
+remove $domain
+remove $gui
+remove $detail
+hide members
+@enduml

@@ -1,0 +1,628 @@
+@startuml
+title Mini SIEM – Diagram klas
+!ifndef $partialModel
+!pragma layout smetana
+!endif
+left to right direction
+set separator none
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype polyline
+
+interface "java.lang.AutoCloseable" as AutoCloseable <<JDK>> $app
+
+package "domain" {
+    class Event <<immutable>> $domain {
+        - id: UUID
+        - kind: EventKind
+        - logSource: String
+        - occurredAt: Optional<Instant>
+        - description: Optional<String>
+        - loginOutcome: Optional<LoginOutcome>
+        - sourceIp: Optional<IpAddress>
+        - destinationIp: Optional<IpAddress>
+        - destinationPort: OptionalInt
+    }
+
+    class DetectionKey <<value>> $domain {
+        - ruleId: RuleId
+        - eventIds: List<UUID>
+        + {static} of(ruleId: RuleId, ids: Collection<UUID>): DetectionKey
+    }
+
+    class Detection <<immutable>> $domain {
+        - threatName: String
+        - description: String
+        - sourceIp: Optional<IpAddress>
+    }
+
+    class Alert <<immutable>> $domain {
+        - id: UUID
+        - threatName: String
+        - description: String
+        - detectedAt: Instant
+        - severity: Severity
+        - sourceIp: Optional<IpAddress>
+        - status: AlertStatus
+        + {static} from(detection: Detection, severity: Severity, at: Instant): Alert
+        + asReviewed(): Alert
+    }
+
+    class RuleId <<value>> $domain {
+        - value: String
+    }
+
+    class IpAddress <<value>> $domain {
+        - value: String
+        + {static} parse(text: String): IpAddress
+    }
+
+    class RuleConfiguration <<immutable>> $domain {
+        - ruleId: RuleId
+        - enabled: boolean
+        - severity: Severity
+    }
+
+    interface RuleParameters <<immutable>> $domain
+
+    class WindowParameters <<value>> $domain {
+        - threshold: int
+        - window: Duration
+    }
+
+    class BlockedIpParameters <<value>> $domain {
+        - addresses: Set<IpAddress>
+    }
+
+    enum EventKind $domain {
+        LOGIN
+        CONNECTION
+        OTHER
+    }
+    enum LoginOutcome $domain {
+        SUCCESS
+        FAILURE
+    }
+    enum AlertStatus $domain {
+        UNREVIEWED
+        REVIEWED
+    }
+    enum Severity $domain {
+        LOW
+        MEDIUM
+        HIGH
+        CRITICAL
+    }
+
+    Detection --> "1" DetectionKey : -key
+    Alert --> "1" DetectionKey : -key
+    RuleConfiguration --> "1" RuleParameters : -parameters
+    WindowParameters ..|> RuleParameters
+    BlockedIpParameters ..|> RuleParameters
+    Alert ..> Detection : from()
+    note bottom of DetectionKey
+        Stabilny identyfikator reguły i posortowane,
+        unikalne identyfikatory co najmniej jednego zdarzenia.
+        Alert i wykrycie mogą współdzielić klucz.
+    end note
+    note bottom of Alert
+        Powiązanie ze zdarzeniami przez klucz
+        obejmuje 1..* identyfikatorów na alert.
+        Zdarzenie może wystąpić w 0..* alertach.
+    end note
+}
+
+package "application" {
+    package "importing" {
+        class LogImporter $app {
+            + importFiles(files: List<Path>): ImportResult
+        }
+        class LogFileReader $app {
+            + open(file: Path): LogSource
+        }
+        LogSource ..|> AutoCloseable
+        class LogSource $app {
+            - sample: String
+            - reader: BufferedReader
+            + sample(): String
+            + readNextLine(): Optional<String>
+            + close(): void
+        }
+        interface LogParser $strategies {
+            + matches(sample: String): boolean
+            + parseAndNormalizeNext(source: LogSource): ParseResult
+        }
+        class SystemLogParser $domain {
+            + matches(sample: String): boolean
+            + parseAndNormalizeNext(source: LogSource): ParseResult
+        }
+        class NetworkLogParser $domain {
+            + matches(sample: String): boolean
+            + parseAndNormalizeNext(source: LogSource): ParseResult
+        }
+        class ParseResult <<result>> $detail {
+            - ParseResult(status: ParseStatus, event: Optional<Event>, issue: Optional<ImportIssue>)
+            + {static} parsed(event: Event): ParseResult
+            + {static} invalid(issue: ImportIssue): ParseResult
+            + {static} endOfInput(): ParseResult
+            + {static} readFailure(issue: ImportIssue): ParseResult
+            - status: ParseStatus
+            - event: Optional<Event>
+            - issue: Optional<ImportIssue>
+        }
+        enum ParseStatus $detail {
+            PARSED
+            INVALID_RECORD
+            END_OF_INPUT
+            READ_FAILURE
+        }
+        class ImportResult <<result>> $detail {
+            - savedCount: int
+            - invalidCount: int
+            - issues: List<ImportIssue>
+            - saveError: Optional<OperationError>
+            + recordErrors(): List<ImportIssue>
+        }
+        class ImportIssue <<value>> $detail {
+            - source: String
+            - recordNumber: OptionalLong
+            - kind: ImportIssueKind
+            - message: String
+        }
+        enum ImportIssueKind $detail {
+            INVALID_RECORD
+            FILE_READ_FAILURE
+            UNSUPPORTED_FORMAT
+        }
+
+        LogImporter --> "1" LogFileReader : -reader
+        LogImporter --> "1..*" LogParser : -parsers {ordered}
+        LogFileReader ..> LogSource : open()
+        LogImporter ..> LogSource : zamyka po użyciu
+        SystemLogParser ..|> LogParser
+        NetworkLogParser ..|> LogParser
+        LogParser ..> ParseResult : zwraca
+        LogImporter ..> ImportResult : tworzy
+    }
+
+    package "analysis" {
+        class DetectionEngine $app {
+            - clock: Clock
+            + analyze(): AnalysisResult
+            - buildDetectionKeys(detections: List<Detection>): Map<DetectionKey, Detection>
+            - createAlerts(newDetections: Collection<Detection>, settings: Map<RuleId, RuleConfiguration>): List<Alert>
+        }
+        interface DetectionRule $strategies {
+            + id(): RuleId
+            + evaluate(events: List<Event>, configuration: RuleConfiguration): List<Detection>
+        }
+        class FailedLoginRule $domain {
+            + id(): RuleId
+            + evaluate(events: List<Event>, configuration: RuleConfiguration): List<Detection>
+        }
+        class BlockedIpRule $domain {
+            + id(): RuleId
+            + evaluate(events: List<Event>, configuration: RuleConfiguration): List<Detection>
+        }
+        class MultiplePortsRule $domain {
+            + id(): RuleId
+            + evaluate(events: List<Event>, configuration: RuleConfiguration): List<Detection>
+        }
+        class AnalysisResult <<result>> $detail {
+            - outcome: AnalysisOutcome
+            - detectionCount: long
+            - savedCount: int
+            - duplicateCount: long
+            - error: Optional<OperationError>
+        }
+        enum AnalysisOutcome $detail {
+            COMPLETED
+            NO_EVENTS
+            NO_ACTIVE_RULES
+            FAILED
+        }
+
+        DetectionEngine --> "1..*" DetectionRule : -rules {keyed by RuleId}
+        FailedLoginRule ..|> DetectionRule
+        BlockedIpRule ..|> DetectionRule
+        MultiplePortsRule ..|> DetectionRule
+        DetectionRule ..> Detection : zwraca
+        DetectionEngine ..> Alert : tworzy
+    }
+
+    package "configuration" {
+        class RuleConfigurationService $app {
+            + loadAll(): Optional<List<RuleConfiguration>>
+            + saveDraft(draftSnapshot: ConfigurationDraft): List<FieldError>
+        }
+        class RuleConfigurationPolicy $app {
+            + createDefaults(): List<RuleConfiguration>
+            + validate(draftSnapshot: ConfigurationDraft): ValidationResult
+        }
+        class ConfigurationDraft $detail {
+            - fields: Map<RuleId, Map<String, String>>
+            + {static} from(settings: List<RuleConfiguration>): ConfigurationDraft
+            + applyChanges(ruleId: RuleId, changes: Map<String, String>): void
+            + fieldsFor(ruleId: RuleId): Map<String, String>
+            + snapshot(): ConfigurationDraft
+        }
+        class ValidationResult <<result>> $detail {
+            - ValidationResult(settings: Optional<ValidatedRuleSettings>, errors: List<FieldError>)
+            + {static} valid(settings: ValidatedRuleSettings): ValidationResult
+            + {static} invalid(errors: List<FieldError>): ValidationResult
+            - errors: List<FieldError>
+            + isValid(): boolean
+        }
+        class ValidatedRuleSettings <<immutable>> $app {
+            - configurations: List<RuleConfiguration>
+            ~ ValidatedRuleSettings(configurations: List<RuleConfiguration>)
+        }
+        class FieldError <<value>> $detail {
+            - ruleId: RuleId
+            - field: String
+            - message: String
+        }
+
+        RuleConfigurationService --> "1" RuleConfigurationPolicy : -policy
+        RuleConfigurationPolicy ..> ValidatedRuleSettings : tworzy przy poprawnej walidacji
+        ValidationResult --> "0..1" ValidatedRuleSettings : -settings
+    }
+
+    package "history" {
+        class EventQuery <<value>> $app {
+            - text: Optional<String>
+            - kind: Optional<EventKind>
+            - logSource: Optional<String>
+            - from: Optional<Instant>
+            - to: Optional<Instant>
+            - sort: EventSort
+            - descending: boolean
+            + matches(event: Event): boolean
+            + order(): Comparator<Event>
+        }
+        enum EventSort $detail {
+            TIME
+            KIND
+            SOURCE
+        }
+    }
+
+    package "alerts" {
+        class AlertService $app {
+            + loadAlertDetails(alertId: UUID): Optional<AlertDetails>
+        }
+        class AlertCriteria <<value>> $app {
+            - severity: Optional<Severity>
+            - ruleId: Optional<RuleId>
+            - from: Optional<Instant>
+            - to: Optional<Instant>
+            + matches(alert: Alert): boolean
+        }
+        class AlertDetails <<result>> $detail {
+            - alert: Alert
+            - relatedEvents: Optional<RelatedEventsResult>
+            - relatedEventsError: Optional<OperationError>
+        }
+        class RelatedEventsResult <<result>> $detail {
+            - found: List<Event>
+            - missingIds: Set<UUID>
+        }
+        class ReviewResult <<result>> $detail {
+            - ReviewResult(status: ReviewStatus, alert: Optional<Alert>)
+            + {static} updated(alert: Alert): ReviewResult
+            + {static} alreadyReviewed(): ReviewResult
+            + {static} notFound(): ReviewResult
+            - status: ReviewStatus
+            - alert: Optional<Alert>
+        }
+        enum ReviewStatus $detail {
+            UPDATED
+            ALREADY_REVIEWED
+            NOT_FOUND
+        }
+        class AlertBatchResult <<result>> $detail {
+            - savedCount: int
+            - duplicateCount: int
+        }
+    }
+
+    package "statistics" {
+        class StatisticsCalculator $app {
+            + calculate(events: List<Event>, alerts: List<Alert>): DashboardStatistics
+        }
+        class DashboardStatistics <<result>> $detail {
+            - eventCount: long
+            - alertCount: long
+            - bySeverity: Map<Severity, Long>
+            - byThreat: List<ThreatCount>
+            - bySourceIp: Map<IpAddress, Long> {ordered}
+            - byUtcDay: SortedMap<LocalDate, Long>
+        }
+        class ThreatCount <<value>> $detail {
+            - ruleId: RuleId
+            - label: String
+            - count: long
+        }
+
+        StatisticsCalculator ..> DashboardStatistics : tworzy
+    }
+
+    package "repository" {
+        interface EventRepository $app {
+            + saveBatch(events: List<Event>): int
+            + findAll(): List<Event>
+            + findByIds(ids: Set<UUID>): RelatedEventsResult
+            + findEvents(query: EventQuery): List<Event>
+            + findById(id: UUID): Optional<Event>
+        }
+        interface AlertRepository $app {
+            + findExistingKeys(keys: Set<DetectionKey>): Set<DetectionKey>
+            + saveNewBatch(alerts: List<Alert>): AlertBatchResult
+            + findAlerts(criteria: AlertCriteria): List<Alert>
+            + findById(id: UUID): Optional<Alert>
+            + markAsReviewed(id: UUID): ReviewResult
+        }
+        interface RuleConfigurationRepository $app {
+            + loadAll(): Optional<List<RuleConfiguration>>
+            + loadActiveConfigurations(): Optional<List<RuleConfiguration>>
+            + saveAll(settings: ValidatedRuleSettings): void
+        }
+        class RepositoryException <<exception>> $detail {
+            - error: OperationError
+        }
+        note bottom of RuleConfigurationRepository
+            Optional.empty() oznacza brak zapisu.
+            Optional.of(pusta lista) w odczycie aktywnych reguł
+            oznacza zapisaną konfigurację bez aktywnych reguł.
+            Błąd odczytu lub zapisu zgłasza RepositoryException.
+        end note
+    }
+
+    package "execution" {
+        class BackgroundTasks $gui {
+            - worker: Executor
+            - fxDispatch: Consumer<Runnable>
+            + trySubmit<T>(work: Callable<T>, onFinished: Consumer<Completion<T>>): boolean
+            - enqueueOnFxThread(action: Runnable): void
+        }
+        class "Completion<T>" as Completion <<result>> $gui {
+            - Completion(value: Optional<T>, error: Optional<OperationError>)
+            - value: Optional<T>
+            - error: Optional<OperationError>
+            + {static} success<T>(value: T): Completion<T>
+            + {static} failure<T>(error: OperationError): Completion<T>
+        }
+        class OperationError <<value>> $detail {
+            - message: String
+        }
+        class OperationState $gui {
+            - owner: Optional<OperationToken>
+            + tryAcquire(kind: OperationKind): Optional<OperationToken>
+            + release(operationToken: OperationToken): void
+        }
+        class OperationToken <<value>> $gui {
+            - id: UUID
+            - kind: OperationKind
+        }
+        enum OperationKind $detail {
+            IMPORT
+            ANALYSIS
+        }
+        BackgroundTasks ..> Completion : przekazuje wynik
+        note bottom of OperationState
+            Sprawdzenie i zajęcie stanu to jedna operacja.
+            Zwalniany jest wyłącznie pasujący token.
+            Do przyjęcia zadania odpowiada za niego kontroler,
+            po przyjęciu callback z tym samym tokenem.
+        end note
+    }
+
+    LogImporter --> "1" EventRepository : -events
+    DetectionEngine --> "1" EventRepository : -events
+    DetectionEngine --> "1" AlertRepository : -alerts
+    DetectionEngine --> "1" RuleConfigurationRepository : -configurations
+    DetectionEngine --> "1" RuleConfigurationPolicy : -policy
+    RuleConfigurationService --> "1" RuleConfigurationRepository : -configurations
+    AlertService --> "1" AlertRepository : -alerts
+    AlertService --> "1" EventRepository : -events
+}
+
+package "infrastructure.persistence" {
+    class LocalEventRepository <<adapter>> $app
+    class LocalAlertRepository <<adapter>> $app
+    class LocalRuleConfigurationRepository <<adapter>> $app
+
+    LocalEventRepository ..|> EventRepository
+    LocalAlertRepository ..|> AlertRepository
+    LocalRuleConfigurationRepository ..|> RuleConfigurationRepository
+}
+
+package "presentation.javafx" {
+    class MiniSiemApplication $gui {
+        - worker: ExecutorService
+        + start(stage: Stage): void
+        + stop(): void
+    }
+    class OpenDataViews $gui {
+        + setOpenAlerts(controller: Optional<AlertController>): void
+        + setOpenHistory(controller: Optional<EventHistoryController>): void
+        + setOpenDashboard(controller: Optional<DashboardController>): void
+        + refreshAfterImport(): void
+        + refreshAfterAnalysis(): void
+    }
+    enum EditorState $gui {
+        CLOSED
+        LOADING
+        EDITING
+        SAVING
+    }
+
+    class ImportController $gui {
+        + startImport(files: List<Path>): void
+        - onImportFinished(operationToken: OperationToken, completion: Completion<ImportResult>): void
+        - refreshOpenDataViews(): void
+    }
+    class ImportView $gui {
+        + selectFiles(): void
+        + showOperationInProgress(): void
+        + showImportStarted(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showImportSummary(result: ImportResult): void
+        + showRecordErrors(recordErrors: List<ImportIssue>): void
+        + showImportFailure(): void
+    }
+
+    class AnalysisController $gui {
+        + startAnalysis(): void
+        - onAnalysisFinished(operationToken: OperationToken, completion: Completion<AnalysisResult>): void
+        - refreshOpenDataViews(): void
+    }
+    class AnalysisView $gui {
+        + requestAnalysis(): void
+        + showOperationInProgress(): void
+        + showAnalysisStarted(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showAnalysisSummary(result: AnalysisResult): void
+        + showAnalysisFailure(): void
+    }
+
+    class RuleConfigurationController $gui {
+        - session: EditorState
+        + openEditor(): void
+        + updateDraft(ruleId: RuleId, changes: Map<String, String>): void
+        + resetDraft(): void
+        + discardDraft(): void
+        + saveDraft(): void
+        - tryBeginSession(): boolean
+        - endSession(): void
+        - onLoadFinished(completion: Completion<Optional<List<RuleConfiguration>>>): void
+        - onSaveFinished(completion: Completion<List<FieldError>>): void
+    }
+    class RuleConfigurationView $gui {
+        + openConfiguration(): void
+        + focusEditor(): void
+        + showLoading(): void
+        + showDraft(draft: ConfigurationDraft): void
+        + editRule(ruleId: RuleId, changes: Map<String, String>): void
+        + requestDefaults(): void
+        + cancelEditing(): void
+        + requestSave(): void
+        + showSaving(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showLoadError(error: OperationError): void
+        + showValidationErrors(errors: List<FieldError>): void
+        + showSaveError(error: OperationError): void
+        + showSaveConfirmation(): void
+        + closeEditor(): void
+    }
+
+    class AlertController $gui {
+        - criteria: AlertCriteria
+        - loading: boolean
+        - refreshPending: boolean
+        + loadAlerts(criteria: AlertCriteria): void
+        + loadAlertDetails(alertId: UUID): void
+        + markAlertAsReviewed(alertId: UUID): void
+        + refresh(): void
+        - onListFinished(completion: Completion<List<Alert>>): void
+        - onDetailsFinished(completion: Completion<Optional<AlertDetails>>): void
+        - onReviewFinished(completion: Completion<ReviewResult>): void
+    }
+    class AlertView $gui {
+        - selectedAlertId: Optional<UUID>
+        - openDetailId: Optional<UUID>
+        + requestAlertList(criteria: AlertCriteria): void
+        + requestAlertDetails(alertId: UUID): void
+        + requestReview(alertId: UUID): void
+        + showBusy(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showReadError(error: OperationError): void
+        + showEmptyList(reason: String): void
+        + showAlertList(alerts: List<Alert>, criteria: AlertCriteria): void
+        + showAlertDetails(alert: Alert, events: List<Event>): void
+        + showRelatedEventsError(): void
+        + showMissingEvents(missingIds: Set<UUID>): void
+        + refreshAlert(alert: Alert): void
+        + showAlreadyReviewed(): void
+        + showReviewError(error: OperationError): void
+    }
+
+    class EventHistoryController $gui {
+        - query: EventQuery
+        - loading: boolean
+        - refreshPending: boolean
+        + loadEvents(query: EventQuery): void
+        + loadEventDetails(eventId: UUID): void
+        + refresh(): void
+        - onListFinished(completion: Completion<List<Event>>): void
+        - onDetailsFinished(completion: Completion<Optional<Event>>): void
+    }
+    class EventHistoryView $gui {
+        + requestEvents(query: EventQuery): void
+        + requestEventDetails(eventId: UUID): void
+        + showBusy(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showEvents(events: List<Event>): void
+        + showEventDetails(event: Event): void
+        + showEmptyResult(reason: String): void
+        + showEventUnavailable(): void
+        + showReadError(error: OperationError): void
+    }
+
+    class DashboardController $gui {
+        - loading: boolean
+        - refreshPending: boolean
+        + refresh(): void
+        - onStatisticsFinished(completion: Completion<DashboardStatistics>): void
+    }
+    class DashboardView $gui {
+        + openDashboard(): void
+        + showBusy(): void
+        + restoreIdleState(): void
+        + showSubmissionError(): void
+        + showStatistics(value: DashboardStatistics): void
+        + showReadError(error: OperationError): void
+    }
+
+    ImportController "1" -- "1" ImportView : akcje i prezentacja
+    AnalysisController "1" -- "1" AnalysisView : akcje i prezentacja
+    RuleConfigurationController "1" -- "1" RuleConfigurationView : akcje i prezentacja
+    AlertController "1" -- "1" AlertView : akcje i prezentacja
+    EventHistoryController "1" -- "1" EventHistoryView : akcje i prezentacja
+    DashboardController "1" -- "1" DashboardView : akcje i prezentacja
+    RuleConfigurationController "0..1" *--> "0..1" ConfigurationDraft : -draft
+
+    ImportController --> "1" OpenDataViews : -openViews
+    AnalysisController --> "1" OpenDataViews : -openViews
+    OpenDataViews --> "0..1" AlertController : -openAlerts
+    OpenDataViews --> "0..1" EventHistoryController : -openHistory
+    OpenDataViews --> "0..1" DashboardController : -openDashboard
+    MiniSiemApplication ..> OpenDataViews : składa i łączy widoki
+    MiniSiemApplication ..> BackgroundTasks : tworzy
+    MiniSiemApplication ..> OperationState : tworzy
+}
+
+ImportController --> "1" BackgroundTasks : -tasks
+AnalysisController --> "1" BackgroundTasks : -tasks
+RuleConfigurationController --> "1" BackgroundTasks : -tasks
+AlertController --> "1" BackgroundTasks : -tasks
+EventHistoryController --> "1" BackgroundTasks : -tasks
+DashboardController --> "1" BackgroundTasks : -tasks
+ImportController --> "1" OperationState : -operationState
+AnalysisController --> "1" OperationState : -operationState
+ImportController --> "1" LogImporter : -importer
+AnalysisController --> "1" DetectionEngine : -engine
+RuleConfigurationController --> "1" RuleConfigurationService : -configuration
+RuleConfigurationController --> "1" RuleConfigurationPolicy : -policy
+AlertController --> "1" AlertService : -details
+AlertController --> "1" AlertRepository : -alerts
+EventHistoryController --> "1" EventRepository : -events
+DashboardController --> "1" StatisticsCalculator : -calculator
+DashboardController --> "1" EventRepository : -events
+DashboardController --> "1" AlertRepository : -alerts
+@enduml

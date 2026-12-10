@@ -16,14 +16,14 @@ Scenariusz obejmuje obsługę alertów z WF-08 i prezentację danych alertu okre
 
 ## Punkty rozszerzeń
 
-- **Filtrowanie listy.** Gdy użytkownik ustawia lub usuwa kryteria, uruchamia się „Filtruj alerty” (`«extend»`). Zadanie pobiera z `AlertRepository` alerty pasujące do wskazanego poziomu ważności, rodzaju zagrożenia i przedziału czasu wykrycia. Wyczyszczenie kryteriów przywraca pełną listę. Filtrowanie zmienia tylko wyświetlany wynik.
-- **Wybór alertu do podglądu.** Gdy użytkownik prosi o szczegóły, uruchamia się „Wyświetl szczegóły alertu” (`«extend»`). Zadanie pobiera alert z `AlertRepository`, a jego powiązane zdarzenia z `EventRepository` na podstawie trwałych identyfikatorów. Widok pokazuje identyfikator alertu, nazwę i opis zagrożenia, czas wykrycia, poziom ważności, powiązane zdarzenia, adres IP źródła, jeśli jest dostępny, oraz informację o regule. Pokazuje też bieżący status. Podgląd nie zmienia statusu.
+- **Filtrowanie listy.** Gdy użytkownik ustawia lub usuwa kryteria, uruchamia się „Filtruj alerty” (`«extend»`). Zadanie pobiera z `AlertRepository` alerty pasujące do wskazanego poziomu ważności, rodzaju zagrożenia (`RuleId`) i przedziału czasu wykrycia. Wyczyszczenie kryteriów przywraca pełną listę. Filtrowanie zmienia tylko wyświetlany wynik.
+- **Wybór alertu do podglądu.** Gdy użytkownik prosi o szczegóły, uruchamia się „Wyświetl szczegóły alertu” (`«extend»`). `AlertService.loadAlertDetails(alertId)` pobiera alert z `AlertRepository`, a jego powiązane zdarzenia z `EventRepository` na podstawie trwałych identyfikatorów. Widok pokazuje identyfikator alertu, nazwę i opis zagrożenia, czas wykrycia, poziom ważności, powiązane zdarzenia, adres IP źródła, jeśli jest dostępny, oraz informację o regule. Nazwa zagrożenia jest etykietą prezentacyjną. Widok pokazuje też bieżący status. Podgląd nie zmienia statusu.
 
 ## Samodzielny przypadek użycia „Oznacz alert jako przeanalizowany”
 
 1. Użytkownik jawnie wybiera akcję oznaczenia wskazanego alertu. Akcja jest dostępna dla alertu wskazanego na liście także bez otwierania jego szczegółów.
 2. Kontroler zleca zadanie w tle. `AlertRepository` po identyfikatorze trwale aktualizuje tylko status alertu. Repozytorium pozostawia wszystkie pozostałe dane bez zmian i zwraca alert z potwierdzonym statusem. Jeśli alert był już przeanalizowany, repozytorium zwraca tę informację bez dodatkowego zapisu.
-3. Zadanie przekazuje wynik do kolejki wątku JavaFX. Po potwierdzonym zapisie kontroler odświeża wiersz alertu i jego szczegóły, jeśli są otwarte, na podstawie danych zwróconych przez repozytorium. Widok zachowuje użyte filtry.
+3. Zadanie przekazuje wynik do kolejki wątku JavaFX. Po potwierdzonym zapisie kontroler odświeża wiersz alertu i jego szczegóły, jeśli są otwarte, na podstawie danych zwróconych przez repozytorium. Widok zachowuje użyte filtry. Błąd odświeżenia wiersza lub szczegółów jest obsługiwany osobno i pozostawia potwierdzony wynik zapisu.
 
 ## Warianty i obsługa błędów
 

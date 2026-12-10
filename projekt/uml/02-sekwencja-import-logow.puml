@@ -6,14 +6,18 @@ actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
 box "Wątek JavaFX"
     participant ":ImportView" as View
     participant ":ImportController" as Controller
+    participant ":EventHistoryController" as DataView
+    participant ":DashboardController" as Dashboard
+    participant ":OpenDataViews" as OpenViews
     participant ":OperationState" as Operation
 end box
 
-participant ":ImportTask" as Task
+participant ":BackgroundTasks" as Task
 
 box "Wątek roboczy"
     participant ":LogImporter" as Importer
     participant ":LogFileReader" as Reader
+    participant ":LogSource" as Source
     participant ":LogParser" as Parser
     participant ":EventRepository" as Repository
 end box
@@ -28,13 +32,16 @@ alt użytkownik zatwierdził co najmniej jeden plik
     activate Operation
     Operation --> Controller : token operacji / stan zajęty
     deactivate Operation
+note right of Operation : Przed przyjęciem kontroler zwalnia token w finally.\nPo przyjęciu zwalnia go wyłącznie callback.
     alt trwa import lub analiza
         Controller -> View : showOperationInProgress()
     else uzyskano token operacji
         Controller -> View : showImportStarted()
-        Controller -> Task : trySubmit(files, onImportFinished)
-        Task --> Controller : przyjęto / odrzucono
-        alt odrzucono zlecenie
+        opt przygotowano widok i callback przechwytujący ten token
+            Controller -> Task : trySubmit(() => importer.importFiles(files),\nc => onImportFinished(operationToken, c))
+            Task --> Controller : przyjęto / odrzucono
+        end
+        alt odrzucenie lub wyjątek przed przyjęciem (także przygotowania widoku)
             Controller -> Operation : release(operationToken)
             Controller -> View : restoreIdleState()
             Controller -> View : showSubmissionError()
@@ -54,10 +61,12 @@ opt przyjęto zlecenie importu
     loop dla każdego wybranego pliku
         Importer -> Reader : open(file)
         activate Reader
-        Reader --> Importer : źródło i próbka / błąd otwarcia lub odczytu
+        Reader --> Importer : LogSource z buforem próbki / błąd otwarcia lub odczytu
         deactivate Reader
 
         alt otwarto źródło i odczytano próbkę
+            Importer -> Source : sample()
+            Source --> Importer : próbka
             opt plik zawiera dane
                 loop dla kolejnych dostępnych parserów, do pierwszego dopasowania
                     Importer -> Parser : matches(sample)
@@ -102,10 +111,8 @@ opt przyjęto zlecenie importu
                 end
             end
 
-            Importer -> Reader : close(source)
-            activate Reader
-            Reader --> Importer : źródło zamknięte
-            deactivate Reader
+            Importer -> Source : close()
+            note right of Source : LogImporter zamyka zasób także po wyjątku.
         else błąd otwarcia lub odczytu próbki
             note right of Importer : Odnotuj problem i pomiń plik.
         end
@@ -114,7 +121,7 @@ opt przyjęto zlecenie importu
     alt partia zawiera zdarzenia
         Importer -> Repository : saveBatch(events)
         activate Repository
-        note right of Repository : Nadaj trwałe ID najpóźniej przy pierwszym zapisie.
+        note right of Repository : Zachowaj UUID nadany podczas poprawnej normalizacji.
         Repository --> Importer : liczba zapisanych zdarzeń / błąd zapisu
         deactivate Repository
 
@@ -137,10 +144,10 @@ opt przyjęto zlecenie importu
         Zadanie przekazuje do GUI wynik albo informację o niepowodzeniu.
     end note
 
-    Task -> Task : enqueueOnFxThread(completion)
+    Task -> Task : enqueueOnFxThread(action)
     note left of Task : Umieść obsługę zakończenia\nw kolejce wątku JavaFX.
     deactivate Task
-    Task ->> Controller : onImportFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+    Task ->> Controller : onImportFinished(operationToken, completion)\n[wykonanie z kolejki wątku JavaFX]
     activate Controller
     Controller -> Operation : release(operationToken)
     Controller -> View : restoreIdleState()
@@ -148,7 +155,14 @@ opt przyjęto zlecenie importu
     alt zadanie zwróciło wynik
         opt potwierdzono zapis nowych zdarzeń
             Controller -> Controller : refreshOpenDataViews()
-            note right of Controller : Zleć odczyt otwartej historii i dashboardu.
+            Controller -> OpenViews : refreshAfterImport()
+            opt otwarty widok historii
+                OpenViews -> DataView : refresh()
+                note right of DataView : Błąd zlecenia lub odczytu obsłuż w tym widoku.
+            end
+            opt otwarty dashboard, również po błędzie poprzedniego widoku
+                OpenViews -> Dashboard : refresh()
+            end
         end
         Controller -> View : showImportSummary(result)
         opt odnotowano co najmniej jeden błędny rekord
@@ -161,7 +175,8 @@ opt przyjęto zlecenie importu
         View --> User : komunikat o niepowodzeniu importu
     end
     note over View, Controller
-        Błąd prezentacji nie zmienia potwierdzonego zapisu.
+        Każdą aktualizację widoku i prezentację podsumowania obsłuż osobno.
+        Błąd jednej nie przerywa pozostałych ani nie zmienia zapisu.
         Pokaż błąd widoku i umożliw ponowny odczyt.
     end note
     deactivate View

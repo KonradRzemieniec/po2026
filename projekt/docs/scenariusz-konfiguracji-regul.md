@@ -22,8 +22,8 @@ Scenariusz realizuje WF-05 dla wszystkich trzech reguł z WF-04. [Wymagania proj
 2. Zadanie kieruje obsługę wyniku do kolejki JavaFX. Po udanym odczycie kontroler tworzy niezależną kopię roboczą i otwiera edytor. Brak zapisu przed pierwszą konfiguracją oznacza użycie `RuleConfigurationPolicy.createDefaults()`, które zasila także pierwszą analizę. Błędu odczytu istniejącego zapisu nie zastępuje się ustawieniami domyślnymi.
 3. Użytkownik zmienia parametry wybranych reguł w kopii roboczej. Może wykonać kilka zmian przed zapisem.
 4. Użytkownik wybiera „Zapisz”. Kontroler przekazuje kopię bieżących ustawień do zadania w tle. Na czas tej próby edytor wstrzymuje edycję, anulowanie i ponowne zlecenie zapisu. Pozostały interfejs działa dalej.
-5. Zadanie wywołuje `RuleConfigurationPolicy`, która sprawdza poprawność parametrów właściwych dla każdej reguły. Obejmuje to poprawność progów, przedziałów czasowych, poziomów ważności i adresów IP. Przy poprawnej konfiguracji zadanie zleca repozytorium atomowe zastąpienie całej zapisanej konfiguracji.
-6. Zadanie przekazuje wynik do kolejki JavaFX. Po potwierdzeniu zapisu kontroler kończy sesję, zamyka edytor i wyświetla potwierdzenie. Zapisane ustawienia będą dostępne po ponownym uruchomieniu aplikacji.
+5. `RuleConfigurationService.saveDraft(draftSnapshot)` wywołuje `RuleConfigurationPolicy`, która sprawdza poprawność parametrów właściwych dla każdej reguły. Obejmuje to poprawność progów, przedziałów czasowych, poziomów ważności i adresów IP. Przy poprawnej konfiguracji serwis przekazuje `ValidatedRuleSettings` do atomowego `saveAll(settings)`.
+6. `BackgroundTasks` przekazuje do JavaFX `Completion<List<FieldError>>`. Niepusta lista wskazuje błędy pól, pusta potwierdza zakończony zapis, a awaria operacji trafia do `Completion.failure(error)`. Po potwierdzeniu zapisu kontroler kończy sesję, zamyka edytor i wyświetla potwierdzenie. Zapisane ustawienia będą dostępne po ponownym uruchomieniu aplikacji.
 
 ## Warianty i obsługa błędów
 

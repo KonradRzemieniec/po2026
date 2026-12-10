@@ -15,3 +15,5 @@ Scenariusz realizuje WF-07 i część WF-10 dotyczącą historii zdarzeń. [Wyma
 
 - Pusta historia i brak dopasowań mają osobne komunikaty. W razie błędu odczytu, nieoczekiwanego wyjątku albo odrzucenia zlecenia widok zachowuje ostatni poprawny wynik, jeśli go ma, przywraca gotowość i pozwala ponowić akcję. Jeśli wybranego zdarzenia nie znaleziono, widok informuje o jego niedostępności.
 - Po potwierdzonym imporcie otwarta historia pobiera dane ponownie z bieżącymi kryteriami. Odczyty działają w tle, a wynik jest obsługiwany w kolejce JavaFX. Historia i szczegóły są operacjami odczytu. [Wspólny mechanizm wykonywania zadań](scenariusz-importu-logow.md#wspólny-mechanizm-wykonywania-zadań)
+
+Po potwierdzonym imporcie odczyt historii i odczyt dashboardu są zlecane niezależnie. Awaria historii pozostawia wynik importu i odświeżenie dashboardu bez zmian.

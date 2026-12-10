@@ -6,10 +6,13 @@ actor "Analityk bezpieczeństwa\nlub administrator systemu" as User
 box "Wątek JavaFX"
     participant ":AnalysisView" as View
     participant ":AnalysisController" as Controller
+    participant ":AlertController" as DataView
+    participant ":DashboardController" as Dashboard
+    participant ":OpenDataViews" as OpenViews
     participant ":OperationState" as Operation
 end box
 
-participant ":AnalysisTask" as Task
+participant ":BackgroundTasks" as Task
 
 box "Wątek roboczy"
     participant ":DetectionEngine" as Engine
@@ -28,14 +31,17 @@ Controller -> Operation : tryAcquire(ANALYSIS)
 activate Operation
 Operation --> Controller : token operacji / stan zajęty
 deactivate Operation
+note right of Operation : Przed przyjęciem kontroler zwalnia token w finally.\nPo przyjęciu zwalnia go wyłącznie callback.
 alt trwa import lub analiza
     Controller -> View : showOperationInProgress()
     View --> User : informacja o trwającej operacji
 else uzyskano token operacji
     Controller -> View : showAnalysisStarted()
-    Controller -> Task : trySubmit(onAnalysisFinished)
-    Task --> Controller : przyjęto / odrzucono
-    alt odrzucono zlecenie
+    opt przygotowano widok i callback przechwytujący ten token
+        Controller -> Task : trySubmit(() => engine.analyze(),\nc => onAnalysisFinished(operationToken, c))
+        Task --> Controller : przyjęto / odrzucono
+    end
+    alt odrzucenie lub wyjątek przed przyjęciem (także przygotowania widoku)
         Controller -> Operation : release(operationToken)
         Controller -> View : restoreIdleState()
         Controller -> View : showSubmissionError()
@@ -61,7 +67,7 @@ opt przyjęto zlecenie analizy
         note right of Engine : Do oceny wybierz aktywne reguły domyślne.
     end
 
-    opt uzyskano ustawienia aktywnych reguł
+    opt istnieje co najmniej jedna aktywna reguła
         note right of Engine : Ustawienia są stałe dla tego uruchomienia.
         Engine -> Events : findAll()
         activate Events
@@ -71,10 +77,10 @@ opt przyjęto zlecenie analizy
 
     alt błąd odczytu konfiguracji lub zdarzeń
         note right of Engine : Zakończ analizę i wskaż niedostępne dane.
-    else brak zapisanych zdarzeń
-        note right of Engine : Zwróć informację o pustej historii.
     else brak aktywnych reguł
         note right of Engine : Zwróć informację o braku aktywnych reguł.
+    else brak zapisanych zdarzeń
+        note right of Engine : Zwróć informację o pustej historii.
     else są zdarzenia i aktywne reguły
         group Wykrywaj podejrzaną aktywność
             loop dla każdej aktywnej reguły, dopóki ocena przebiega poprawnie
@@ -99,7 +105,7 @@ opt przyjęto zlecenie analizy
         else wykryto podejrzaną aktywność
             Engine -> Engine : buildDetectionKeys(detections)
             note right of Engine
-                Klucz zawiera identyfikator reguły i posortowaną listę
+                Klucz zawiera RuleId i posortowaną listę
                 unikalnych identyfikatorów powiązanych zdarzeń.
                 Policz i pomiń powtórzenia w bieżącym wyniku.
             end note
@@ -114,7 +120,7 @@ opt przyjęto zlecenie analizy
                 note right of Engine : Policz duplikaty i zwróć zero nowych alertów.
             else co najmniej jedno wykrycie nie ma alertu
                 group Punkt rozszerzenia – Generuj alerty
-                    Engine -> Engine : createAlerts(newDetections)
+                    Engine -> Engine : createAlerts(newDetections, settings)
                     note right of Engine : Policz wykrycia z istniejącymi alertami.\nNowe alerty WF-06 mają status nieprzeanalizowany.
                     Engine -> Alerts : saveNewBatch(alerts)
                     activate Alerts
@@ -146,10 +152,10 @@ opt przyjęto zlecenie analizy
     Engine --> Task : wynik analizy / nieoczekiwany wyjątek
     deactivate Engine
 
-    Task -> Task : enqueueOnFxThread(completion)
+    Task -> Task : enqueueOnFxThread(action)
     note left of Task : Umieść obsługę zakończenia\nw kolejce wątku JavaFX.
     deactivate Task
-    Task ->> Controller : onAnalysisFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
+    Task ->> Controller : onAnalysisFinished(operationToken, completion)\n[wykonanie z kolejki wątku JavaFX]
     activate Controller
     Controller -> Operation : release(operationToken)
     Controller -> View : restoreIdleState()
@@ -157,7 +163,14 @@ opt przyjęto zlecenie analizy
     alt zadanie zwróciło wynik
         opt potwierdzono zapis nowych alertów
             Controller -> Controller : refreshOpenDataViews()
-            note right of Controller : Zleć odczyt otwartej listy alertów i dashboardu.
+            Controller -> OpenViews : refreshAfterAnalysis()
+            opt otwarty widok alertów
+                OpenViews -> DataView : refresh()
+                note right of DataView : Błąd zlecenia lub odczytu obsłuż w tym widoku.
+            end
+            opt otwarty dashboard, również po błędzie poprzedniego widoku
+                OpenViews -> Dashboard : refresh()
+            end
         end
         Controller -> View : showAnalysisSummary(result)
         View --> User : podsumowanie analizy lub informacja o błędzie
@@ -166,7 +179,8 @@ opt przyjęto zlecenie analizy
         View --> User : komunikat o niepowodzeniu analizy
     end
     note over View, Controller
-        Błąd prezentacji nie zmienia potwierdzonego zapisu.
+        Każdą aktualizację widoku i prezentację podsumowania obsłuż osobno.
+        Błąd jednej nie przerywa pozostałych ani nie zmienia zapisu.
         Pokaż błąd widoku i umożliw ponowny odczyt.
     end note
     deactivate View

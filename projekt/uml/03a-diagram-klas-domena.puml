@@ -1,0 +1,9 @@
+@startuml
+!$partialModel = 1
+!include 03-diagram-klas.puml
+title Mini SIEM – Domena, parsery i reguły
+remove $app
+remove $gui
+remove $detail
+hide members
+@enduml

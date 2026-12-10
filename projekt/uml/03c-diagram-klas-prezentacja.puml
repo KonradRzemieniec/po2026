@@ -1,0 +1,10 @@
+@startuml
+!$partialModel = 1
+!include 03-diagram-klas.puml
+title Mini SIEM – Prezentacja i zadania w tle
+remove $domain
+remove $app
+remove $detail
+remove $strategies
+hide members
+@enduml

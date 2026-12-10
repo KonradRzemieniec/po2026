@@ -15,14 +15,14 @@ Scenariusz realizuje WF-01, WF-02 i WF-07 oraz uwzględnia WNF-03, WNF-04, WNF-0
 3. Dla każdego pliku importer otwiera źródło danych i automatycznie dopasowuje parser na podstawie próbki, która pozostaje dostępna do przetworzenia.
 4. W ramach dołączonego przypadku „Parsuj i normalizuj logi” (`«include»`) parser weryfikuje rekordy, rozpoznaje rodzaj zdarzenia i zwraca wyłącznie bezpieczne pola wspólnego modelu. Poprawne zdarzenia trafiają do tymczasowego wyniku pliku. Po końcu danych albo błędzie odczytu importer kończy pętlę dla tego pliku.
 5. Po poprawnym odczycie całego pliku importer dołącza jego zdarzenia do partii i zamyka źródło danych. Powtarza te kroki dla pozostałych plików.
-6. Jeżeli partia zawiera zdarzenia, importer zleca atomowy zapis do lokalnej historii. Najpóźniej przy pierwszym trwałym zapisie zdarzenia uzyskują unikalne, trwałe identyfikatory. Liczba zapisanych zdarzeń pochodzi z potwierdzenia repozytorium.
+6. Jeżeli partia zawiera zdarzenia, importer zleca atomowy zapis do lokalnej historii. Repozytorium zachowuje UUID nadane przy poprawnej normalizacji. Liczba zapisanych zdarzeń pochodzi z potwierdzenia repozytorium.
 7. Zadanie umieszcza obsługę wyniku w kolejce wątku JavaFX. Kontroler zwalnia token, przywraca gotowość widoku i pokazuje rzeczywistą liczbę zapisanych zdarzeń, liczbę błędnych rekordów oraz problemy z plikami lub zapisem. Po potwierdzonym zapisie nowych zdarzeń zleca ponowny odczyt otwartych widoków historii i dashboardu.
 
 ## Wspólny model zdarzenia i bezpieczna normalizacja
 
 | Pole | Warunek dostępności |
 |---|---|
-| Identyfikator | Wymagany dla zdarzenia zapisanego. Nadawany jednokrotnie, najpóźniej przy pierwszym trwałym zapisie. |
+| Identyfikator | Wymagany dla zdarzenia zapisanego. UUID nadawany jednokrotnie podczas poprawnej normalizacji. |
 | Rodzaj zdarzenia i źródło logu | Wymagane. Źródło identyfikuje pochodzenie logu, odrębne od adresu IP zdarzenia. Gdy źródła systemowego nie da się ustalić, importer może podać bezpieczny identyfikator pliku. |
 | Czas zdarzenia | Opcjonalny w historii. Wymagany dla reguł oceniających sekwencje w przedziale czasu. |
 | Opis | Opcjonalny, składany z bezpiecznych pól albo oczyszczony przed utrwaleniem. |
@@ -71,6 +71,8 @@ Parser przepuszcza tylko dozwolone pola o oczekiwanym typie i znaczeniu. Hasła,
 
 ### Wspólny mechanizm wykonywania zadań
 
-`ImportTask`, `AnalysisTask`, `RuleConfigurationTask` i `AlertTask` oznaczają w diagramach role operacji. Mogą korzystać z jednego mechanizmu, roboczo `BackgroundTasks`, który zgłasza przyjęcie lub odrzucenie bez czekania na wynik pracy, wykonuje przyjęte zadania w tle i kieruje ich zakończenie do kolejki JavaFX. Przyjęte zadanie przekazuje jeden wynik lub informację o nieoczekiwanym wyjątku. Odrzucone zlecenie jest obsługiwane od razu przez kontroler. Obsługa zakończenia zwalnia zajęty stan i przywraca gotowość odpowiednich akcji. Wynik zapisu jest odrębny od wyniku prezentacji. Sprzątanie zasobów należy do operacji, która je otworzyła. Walidacja, import, wykrywanie, odczyt i zapis pozostają po stronie właściwych operacji biznesowych. Konkretna struktura klas i sposób wykonania pozostają otwarte.
+`BackgroundTasks.trySubmit(work, onFinished)` wykonuje pracę w tle i kieruje dokładnie jedno zakończenie przyjętego zadania do kolejki JavaFX. Odrzucenie lub wyjątek przed przyjęciem oznacza brak callbacku. Kontroler przechwytuje dokładnie token zwrócony przez `tryAcquire()`. Do chwili przyjęcia zadania zwalnia go w `finally` także po wyjątku podczas przygotowania widoku, callbacku lub zlecenia. Po przyjęciu odpowiedzialność przejmuje jeden callback JavaFX, który zwalnia przechwycony token przed prezentacją wyniku.
 
-Po potwierdzonym zapisie kontroler prosi bezpośrednio zainteresowane otwarte widoki o odświeżenie. Jeśli widok już pobiera dane, ponawia odczyt po zakończeniu bieżącego zadania z aktualnymi kryteriami. Historia, lista alertów i dashboard pobierają aktualne dane również przy wejściu. [Historia zdarzeń](scenariusz-historii-zdarzen.md) · [Dashboard](scenariusz-dashboardu.md)
+`LogImporter` przejmuje otwarty `LogSource` i zamyka go przez `try` z zasobami także po błędzie. Jeśli `open()` zawiedzie przed przekazaniem źródła, zasoby zwalnia `LogFileReader`.
+
+Po potwierdzonym zapisie `OpenDataViews` prosi osobno zainteresowane otwarte widoki o odświeżenie. Błąd jednego odświeżenia jest obsługiwany lokalnie. Pozostałe odświeżenia i podsumowanie są nadal wykonywane. Jeśli widok już pobiera dane, ponawia odczyt po zakończeniu bieżącego zadania z aktualnymi kryteriami. Historia, lista alertów i dashboard pobierają aktualne dane również przy wejściu. [Historia zdarzeń](scenariusz-historii-zdarzen.md) · [Dashboard](scenariusz-dashboardu.md)

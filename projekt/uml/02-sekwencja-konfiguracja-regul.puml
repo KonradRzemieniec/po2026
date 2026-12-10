@@ -8,7 +8,8 @@ box "Wątek JavaFX"
     participant ":RuleConfigurationController" as Controller
 end box
 
-participant ":RuleConfigurationTask" as Task
+participant ":BackgroundTasks" as Task
+participant ":RuleConfigurationService" as Service
 participant ":RuleConfigurationPolicy" as Policy
 
 box "Dostęp do danych w wątku roboczym"
@@ -24,9 +25,9 @@ alt sesja jest już otwarta lub trwa jej ładowanie
     Controller -> View : focusEditor()
 else rozpoczęto nową sesję
     Controller -> View : showLoading()
-    Controller -> Task : trySubmitLoad(onLoadFinished)
+    Controller -> Task : trySubmit(() => service.loadAll(), onLoadFinished)
     Task --> Controller : przyjęto / odrzucono
-    alt odrzucono zlecenie odczytu
+    alt wyjątek przed przyjęciem lub odrzucono zlecenie odczytu
         Controller -> Controller : endSession()
         Controller -> View : restoreIdleState()
         Controller -> View : showSubmissionError()
@@ -37,12 +38,14 @@ deactivate View
 
 opt przyjęto zlecenie odczytu
     activate Task
-    Task -> Repository : loadAll()
+    Task -> Service : loadAll()
+    Service -> Repository : loadAll()
     activate Repository
-    Repository --> Task : pełna konfiguracja / brak zapisu / błąd odczytu
+    Repository --> Service : pełna konfiguracja / brak zapisu / błąd odczytu
     deactivate Repository
+    Service --> Task : ustawienia / brak zapisu / wyjątek
     note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
-    Task -> Task : enqueueOnFxThread(completion)
+    Task -> Task : enqueueOnFxThread(action)
     deactivate Task
     Task ->> Controller : onLoadFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
     activate Controller
@@ -116,9 +119,9 @@ loop dopóki edytor tej sesji jest otwarty
             Wstrzymaj edycję, anulowanie i ponowny zapis w tym edytorze.
             Pozostały interfejs działa dalej.
         end note
-        Controller -> Task : trySubmitSave(draftSnapshot, onSaveFinished)
+        Controller -> Task : trySubmit(() => service.saveDraft(draftSnapshot), onSaveFinished)
         Task --> Controller : przyjęto / odrzucono
-        alt odrzucono zlecenie zapisu
+        alt wyjątek przed przyjęciem lub odrzucono zlecenie zapisu
             Controller -> View : restoreIdleState()
             Controller -> View : showSubmissionError()
         end
@@ -127,39 +130,44 @@ loop dopóki edytor tej sesji jest otwarty
 
         opt przyjęto zlecenie zapisu
             activate Task
-            Task -> Policy : validate(draftSnapshot)
+            Task -> Service : saveDraft(draftSnapshot)
+            Service -> Policy : validate(draftSnapshot)
             activate Policy
-            Policy --> Task : poprawne ustawienia / błędy parametrów
+            Policy --> Service : ValidationResult.valid(settings) / invalid(errors)
             deactivate Policy
 
             opt wszystkie parametry są poprawne
-                Task -> Repository : saveAll(draftSnapshot)
+                Service -> Repository : saveAll(settings)
                 activate Repository
                 note right of Repository
                     Atomowo zastąp zapisaną konfigurację.
                     Po błędzie zachowaj poprzednią konfigurację.
                     Trwająca analiza zachowuje pobrane ustawienia.
                 end note
-                Repository --> Task : potwierdzenie zapisu / błąd zapisu
+                Repository --> Service : potwierdzenie zapisu / błąd zapisu
                 deactivate Repository
             end
 
+            Service --> Task : błędy pól / pusta lista po zapisie / wyjątek
             note right of Task : Nieoczekiwany wyjątek trafia do wyniku jako błąd zadania.
-            Task -> Task : enqueueOnFxThread(completion)
+            Task -> Task : enqueueOnFxThread(action)
             deactivate Task
             Task ->> Controller : onSaveFinished(completion)\n[wykonanie z kolejki wątku JavaFX]
             activate Controller
             activate View
+            opt zakończenie potwierdza zapis (pusta lista błędów)
+                Controller -> Controller : endSession()
+            end
             Controller -> View : restoreIdleState()
             alt wykryto błędy parametrów
                 Controller -> View : showValidationErrors(errors)
                 note over View, Controller : Zachowaj sesję i tę samą kopię roboczą.
             else zapis został potwierdzony
-                Controller -> Controller : endSession()
                 Controller -> View : closeEditor()
                 Controller -> View : showSaveConfirmation()
                 note over View, Controller
-                    Błąd prezentacji nie zmienia zapisu.
+                    Zakończenie sesji poprzedza operacje GUI.
+                    Każdy krok prezentacji ma oddzielną obsługę błędu.
                     Pokaż błąd widoku i umożliw ponowny odczyt.
                 end note
             else błąd zapisu lub nieoczekiwany wyjątek
