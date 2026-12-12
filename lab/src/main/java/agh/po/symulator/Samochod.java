@@ -1,41 +1,41 @@
 package agh.po.symulator;
 
-public class Samochód {
+public class Samochod {
     private final Silnik silnik;
-    private final SkrzyniaBiegów skrzynia;
+    private final SkrzyniaBiegow skrzynia;
     private final Pozycja pozycja;
 
-    public Samochód(Silnik silnik, SkrzyniaBiegów skrzynia, Pozycja pozycja) {
+    public Samochod(Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
         this.silnik = silnik;
         this.skrzynia = skrzynia;
         this.pozycja = pozycja;
     }
 
-    public Samochód() {
-        this(new Silnik(), new SkrzyniaBiegów(), new Pozycja());
+    public Samochod() {
+        this(new Silnik(), new SkrzyniaBiegow(), new Pozycja());
     }
 
-    public void włącz() {
+    public void wlacz() {
         silnik.uruchom();
     }
 
-    public void wyłącz() {
+    public void wylacz() throws Exception {
         silnik.zatrzymaj();
 
-        Sprzęgło sprzęgło = skrzynia.getSprzęgło();
-        sprzęgło.wciśnij();
+        Sprzeglo sprzeglo = skrzynia.getSprzeglo();
+        sprzeglo.wcisnij();
         while (skrzynia.getAktualnyBieg() > 0) {
             skrzynia.zmniejszBieg();
         }
-        sprzęgło.zwolnij();
+        sprzeglo.zwolnij();
     }
 
-    public double getAktPrędkość() {
-        return 0.001 * silnik.getObroty() * skrzynia.getAktPrzełożenie();
+    public double getAktPredkosc() {
+        return 0.001 * silnik.getObroty() * skrzynia.getAktPrzelozenie();
     }
 
-    public void jedźDo(Pozycja cel) {
-        pozycja.przemiesc(0.1, getAktPrędkość(), cel);
+    public void jedzDo(Pozycja cel) {
+        pozycja.przemiesc(0.1, getAktPredkosc(), cel);
     }
 
     private void wypiszStan() {
@@ -43,46 +43,46 @@ public class Samochód {
                 "Obroty: %d | Bieg: %d | Sprzęgło wciśnięte: %b | Pozycja: %s%n",
                 silnik.getObroty(),
                 skrzynia.getAktualnyBieg(),
-                skrzynia.getSprzęgło().isStanSprzęgła(),
+                skrzynia.getSprzeglo().isStanSprzegla(),
                 pozycja.getPozycja()
         );
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Silnik silnik = new Silnik("BMW", "B58", 7000);
-        Sprzęgło sprzęgło = new Sprzęgło();
-        SkrzyniaBiegów skrzynia = new SkrzyniaBiegów(6, sprzęgło);
+        Sprzeglo sprzeglo = new Sprzeglo();
+        SkrzyniaBiegow skrzynia = new SkrzyniaBiegow(6, sprzeglo);
         Pozycja pozycja = new Pozycja(5, 10);
         Pozycja cel = new Pozycja(30, 40);
-        Samochód auto = new Samochód(silnik, skrzynia, pozycja);
+        Samochod auto = new Samochod(silnik, skrzynia, pozycja);
 
         System.out.println(silnik.getProducent() + " " + silnik.getModel());
-        auto.włącz();
+        auto.wlacz();
         auto.wypiszStan();
 
         // Próba zmiany biegu przy zwolnionym sprzęgle.
         try {
-            skrzynia.zwiększBieg();
-        } catch (IllegalStateException e) {
+            skrzynia.zwiekszBieg();
+        } catch (Exception e) {
             System.out.println(e.getMessage());
         }
 
-        sprzęgło.wciśnij();
-        skrzynia.zwiększBieg();
-        skrzynia.zwiększBieg();
+        sprzeglo.wcisnij();
+        skrzynia.zwiekszBieg();
+        skrzynia.zwiekszBieg();
         auto.wypiszStan();
-        sprzęgło.zwolnij();
+        sprzeglo.zwolnij();
 
-        silnik.zwiększObroty(2000);
+        silnik.zwiekszObroty(2000);
         silnik.zmniejszObroty(500);
         auto.wypiszStan();
 
         while (pozycja.getX() != cel.getX() || pozycja.getY() != cel.getY()) {
-            auto.jedźDo(cel);
+            auto.jedzDo(cel);
         }
         auto.wypiszStan();
 
-        auto.wyłącz();
+        auto.wylacz();
         auto.wypiszStan();
     }
 }
