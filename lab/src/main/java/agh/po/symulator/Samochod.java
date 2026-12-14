@@ -88,4 +88,16 @@ public class Samochod {
     public Silnik getSilnik() {
         return silnik;
     }
+    public SkrzyniaBiegow getSkrzynia() {
+        return skrzynia;
+    }
+
+    public Pozycja getPozycja() {
+        return pozycja;
+    }
+
+    @Override
+    public String toString() {
+        return silnik.getProducent() + " " + silnik.getModel();
+    }
 }
