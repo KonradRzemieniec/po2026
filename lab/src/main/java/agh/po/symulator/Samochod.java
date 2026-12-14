@@ -85,4 +85,7 @@ public class Samochod {
         auto.wylacz();
         auto.wypiszStan();
     }
+    public Silnik getSilnik() {
+        return silnik;
+    }
 }

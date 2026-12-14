@@ -5,7 +5,8 @@
 <?import javafx.scene.image.*?>
 
 <BorderPane xmlns="http://javafx.com/javafx/21"
-            xmlns:fx="http://javafx.com/fxml">
+            xmlns:fx="http://javafx.com/fxml"
+            fx:controller="agh.po.symulatorgui.SamochodController">
 
     <left>
         <VBox spacing="10" prefWidth="300" style="-fx-padding: 10;">
@@ -25,7 +26,7 @@
                     <TextField fx:id="speedTextField" editable="false"/>
 
                     <HBox spacing="10">
-                        <Button fx:id="startButton" text="Włącz"/>
+                        <Button fx:id="startButton" text="Włącz" onAction="#onStartButton"/>
                         <Button fx:id="stopButton" text="Wyłącz"/>
                     </HBox>
                 </VBox>
