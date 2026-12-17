@@ -12,10 +12,10 @@ Scenariusz realizuje WF-01, WF-02 i WF-07 oraz uwzględnia WNF-03, WNF-04, WNF-0
 
 1. Użytkownik wybiera „Importuj logi”, wskazuje co najmniej jeden lokalny plik i zatwierdza wybór. W jednym imporcie może wybrać pliki obu rodzajów.
 2. Kontroler jednym wywołaniem `OperationState.tryAcquire(IMPORT)` sprawdza i zajmuje stan współdzielony z analizą. Po uzyskaniu tokenu widok sygnalizuje rozpoczęcie, a kontroler zleca import w tle. Zlecenie zwraca od razu informację o przyjęciu albo odrzuceniu.
-3. Dla każdego pliku importer otwiera źródło danych i automatycznie dopasowuje parser na podstawie próbki, która pozostaje dostępna do przetworzenia.
+3. Importer wybiera parser według pierwszego pasującego wiersza pliku. Przetwarza także wcześniejsze wiersze, raportując ich błędy z numerami.
 4. W ramach dołączonego przypadku „Parsuj i normalizuj logi” (`«include»`) parser weryfikuje rekordy, rozpoznaje rodzaj zdarzenia i zwraca wyłącznie bezpieczne pola wspólnego modelu. Poprawne zdarzenia trafiają do tymczasowego wyniku pliku. Po końcu danych albo błędzie odczytu importer kończy pętlę dla tego pliku.
-5. Po poprawnym odczycie całego pliku importer dołącza jego zdarzenia do partii i zamyka źródło danych. Powtarza te kroki dla pozostałych plików.
-6. Jeżeli partia zawiera zdarzenia, importer zleca atomowy zapis do lokalnej historii. Repozytorium zachowuje UUID nadane przy poprawnej normalizacji. Liczba zapisanych zdarzeń pochodzi z potwierdzenia repozytorium.
+5. Po poprawnym odczycie całego pliku importer łączy zdarzenia z ich fizycznymi numerami wierszy i SHA-256 wszystkich bajtów pliku, dołącza rekordy do partii i zamyka źródło.
+6. Jeżeli partia zawiera zdarzenia, importer zleca atomowy zapis do lokalnej historii. Repozytorium zachowuje UUID nowych zdarzeń i pomija powtórzenia pary (skrót pliku, numer wiersza), zachowując pierwotne UUID. Liczba zapisanych zdarzeń pochodzi z potwierdzenia repozytorium.
 7. Zadanie umieszcza obsługę wyniku w kolejce wątku JavaFX. Kontroler zwalnia token, przywraca gotowość widoku i pokazuje rzeczywistą liczbę zapisanych zdarzeń, liczbę błędnych rekordów oraz problemy z plikami lub zapisem. Po potwierdzonym zapisie nowych zdarzeń zleca ponowny odczyt otwartych widoków historii i dashboardu.
 
 ## Wspólny model zdarzenia i bezpieczna normalizacja
@@ -24,7 +24,7 @@ Scenariusz realizuje WF-01, WF-02 i WF-07 oraz uwzględnia WNF-03, WNF-04, WNF-0
 |---|---|
 | Identyfikator | Wymagany dla zdarzenia zapisanego. UUID nadawany jednokrotnie podczas poprawnej normalizacji. |
 | Rodzaj zdarzenia i źródło logu | Wymagane. Źródło identyfikuje pochodzenie logu, odrębne od adresu IP zdarzenia. Gdy źródła systemowego nie da się ustalić, importer może podać bezpieczny identyfikator pliku. |
-| Czas zdarzenia | Opcjonalny w historii. Wymagany dla reguł oceniających sekwencje w przedziale czasu. |
+| Czas zdarzenia | Opcjonalny w historii. Wymagany w OpenSSH i UFW oraz dla reguł oceniających sekwencje w przedziale czasu. |
 | Opis | Opcjonalny, składany z bezpiecznych pól albo oczyszczony przed utrwaleniem. |
 | Wynik logowania | Właściwy dla zdarzeń logowania. Wymagany przez regułę nieudanych prób. |
 | Źródłowy i docelowy adres IP | Właściwe dla zdarzeń zawierających informacje o połączeniu lub adresie klienta. Reguła listy blokad wymaga co najmniej jednego dostępnego adresu objętego oceną. |
@@ -41,7 +41,7 @@ Parser przepuszcza tylko dozwolone pola o oczekiwanym typie i znaczeniu. Hasła,
 | Anulowanie wyboru albo brak wskazanych plików | Widok zamyka wybór. Zadanie importu nie jest uruchamiane. |
 | Trwa import albo analiza | Wspólny stan jest zajęty. Kontroler informuje o trwającej operacji. |
 | Odrzucenie zlecenia | Kontroler od razu zwalnia swój token, przywraca gotowość widoku i wyświetla komunikat. |
-| Błąd otwarcia pliku lub odczytu próbki | Czytnik zwalnia ewentualnie otwarte zasoby. Importer odnotowuje plik i przyczynę, po czym przechodzi do następnego pliku. |
+| Błąd otwarcia pliku lub odczytu próbki | Przy błędzie otwarcia zasoby zwalnia czytnik. Po przejęciu źródła zamyka je importer, również po błędzie odczytu próbki. Importer odnotowuje plik i przyczynę, po czym przechodzi do następnego pliku. |
 | Brak pasującego parsera | Importer odnotowuje nieobsługiwany plik, zamyka źródło i przechodzi dalej. |
 | Pusty plik | Importer zamyka źródło i przechodzi dalej. Plik wnosi zero zdarzeń i zero błędnych rekordów. |
 | Błędny rekord | Importer odnotowuje błąd, pomija rekord i kontynuuje przetwarzanie pliku. |
@@ -64,10 +64,10 @@ Parser przepuszcza tylko dozwolone pola o oczekiwanym typie i znaczeniu. Hasła,
 
 ## Decyzje projektowe
 
-- Początkowa wersja obsługuje co najmniej jeden format logów systemowych i jeden sieciowych. Importer dopasowuje parser automatycznie. Wspólny kontrakt parserów pozwala dodawać kolejne formaty bez zmiany przebiegu importu. Szczegóły formatów, próbkowania i rozstrzygania niejednoznacznych dopasowań pozostają do ustalenia.
+- Obsługiwane warianty OpenSSH i UFW oraz ograniczenie deduplikacji po zmianie zawartości pliku opisują [decyzje techniczne](decyzje-techniczne.md).
 - Odczyt, parsowanie, normalizacja i zapis odbywają się w tle.
 - Tymczasowy wynik jest gromadzony osobno dla każdego pliku. Do partii trafiają tylko zdarzenia z plików odczytanych do końca. Licznik błędnych rekordów obejmuje błędy rzeczywiście rozpoznane podczas parsowania.
-- Lokalny zapis ma kontrakt „cała partia albo nic”. Technologia persystencji pozostaje do wyboru.
+- Jedna transakcja SQLite obejmuje całą partię zdarzeń i ich identyfikatory importu.
 
 ### Wspólny mechanizm wykonywania zadań
 

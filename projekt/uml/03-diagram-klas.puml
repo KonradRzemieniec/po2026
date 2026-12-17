@@ -122,12 +122,24 @@ package "application" {
         }
         LogSource ..|> AutoCloseable
         class LogSource $app {
-            - sample: String
+            - sample: List<String>
             - reader: BufferedReader
-            + sample(): String
+            + nextSampleLine(): Optional<String>
             + readNextLine(): Optional<String>
+            + lineNumber(): long
+            + fileSha256(): String
             + close(): void
         }
+        note right of LogSource
+            Odtwórz próbkę od pierwszego wiersza przy parsowaniu.
+            SHA-256 licz raz z oryginalnych bajtów, udostępnij po końcu pliku.
+        end note
+        class ImportRecord <<value>> $app {
+            - event: Event
+            - fileSha256: String
+            - lineNumber: long
+        }
+        LogImporter ..> ImportRecord : tworzy po odczycie pliku
         interface LogParser $strategies {
             + matches(sample: String): boolean
             + parseAndNormalizeNext(source: LogSource): ParseResult
@@ -349,7 +361,7 @@ package "application" {
 
     package "repository" {
         interface EventRepository $app {
-            + saveBatch(events: List<Event>): int
+            + saveBatch(records: List<ImportRecord>): int
             + findAll(): List<Event>
             + findByIds(ids: Set<UUID>): RelatedEventsResult
             + findEvents(query: EventQuery): List<Event>

@@ -88,9 +88,10 @@ opt przyjęto zlecenie analizy
                 activate Rule
                 note over Engine, Rule
                     Wspólny interfejs obsługuje trzy reguły WF-04.
-                    Blokowany adres IP jest oceniany dla pojedynczego połączenia.
-                    Wielokrotne nieudane logowania i próby połączeń z wieloma
-                    różnymi portami są oceniane jako sekwencje w czasie.
+                    Blokowany IP źródła lub celu daje jedno wykrycie na zdarzenie.
+                    W grupie sekwencji sortuj rosnąco po Instant,
+                    przy remisie rosnąco po tekście UUID (małe litery).
+                    Po wykryciu wyzeruj okno tylko tej grupy.
                     Reguła pomija zdarzenia bez wymaganych pól.
                 end note
                 Rule --> Engine : wykrycia z powiązanymi zdarzeniami / błąd oceny

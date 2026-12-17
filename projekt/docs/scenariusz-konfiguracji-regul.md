@@ -1,5 +1,7 @@
 # Konfiguruj reguły
 
+Wartości domyślne i zakresy określają [decyzje techniczne](decyzje-techniczne.md). Zapis całej konfiguracji odbywa się w jednej transakcji SQLite.
+
 Scenariusz realizuje WF-05 dla wszystkich trzech reguł z WF-04. [Wymagania projektu](wymagania.md) · [Diagram przypadków użycia](../uml/01-przypadki-uzycia.puml) · [Diagram sekwencji konfiguracji](../uml/02-sekwencja-konfiguracja-regul.puml)
 
 ## Cel, aktor i warunki początkowe
@@ -53,6 +55,4 @@ Obsługa wyników odczytu i zapisu korzysta z mechanizmu wspólnego dla zadań w
 
 ## Decyzje do późniejszego uzgodnienia
 
-- Domyślne wartości parametrów, w tym początkowa aktywność reguł, oraz dopuszczalne zakresy.
-- Technologia persystencji i sposób realizacji atomowego zapisu konfiguracji.
 - Szczegóły implementacji współdzielonego wykonania zadań i stanu operacji.

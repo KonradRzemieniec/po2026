@@ -46,11 +46,10 @@ Odczyt i zapis odbywają się w tle. Obsługa wyniku trafia do kolejki JavaFX. N
 ## Warunki końcowe
 
 - Lista i szczegóły pokazują ostatnie potwierdzone dane, a filtrowanie i podgląd pozostawiają historię bez zmian.
-- Po udanym oznaczeniu status jest widoczny w interfejsie i zachowany po ponownym uruchomieniu aplikacji. Pozostałe pola alertu zachowują swoje wartości.
+- Po udanym oznaczeniu status jest widoczny w interfejsie i zachowany po ponownym uruchomieniu aplikacji. Pozostałe pola alertu zachowują swoje wartości. Zmiana statusu odbywa się w transakcji SQLite.
 - Ponowna analiza bezpieczeństwa pomija istniejące alerty podczas zapisu nowych. Zachowuje ich dotychczasowy status. [Scenariusz analizy](scenariusz-analizy-zdarzen.md)
 
 ## Decyzje do późniejszego uzgodnienia
 
-- Technologia persystencji i sposób zapewnienia trwałej, atomowej zmiany statusu jednego alertu.
 - Dokładne znaczenie granic przedziału czasu i strefa czasowa prezentacji.
 - Domyślna kolejność alertów oraz ewentualne stronicowanie długiej listy.

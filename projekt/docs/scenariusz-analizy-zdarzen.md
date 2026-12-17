@@ -17,7 +17,7 @@ Scenariusz obejmuje wykrywanie według WF-03 i WF-04, ustawienia reguł według 
    | Reguła WF-04 | Wykrywana aktywność |
    |---|---|
    | Wielokrotne nieudane próby logowania | Sekwencja nieudanych prób spełniająca próg w skonfigurowanym przedziale czasu. |
-   | Połączenie z blokowanym adresem IP | Pojedyncze zdarzenie połączenia z adresem ze skonfigurowanej listy. |
+   | Połączenie z blokowanym adresem IP | Jedno wykrycie na zdarzenie, jeśli adres źródłowy lub docelowy jest na liście. |
    | Próby połączenia z wieloma różnymi portami | Sekwencja prób spełniająca próg liczby różnych portów w skonfigurowanym przedziale czasu. |
 
 4. Silnik wyznacza klucze wykryć i usuwa powtórzenia z bieżącej partii. Dla unikalnych kluczy sprawdza w `AlertRepository`, czy istnieją już odpowiadające im alerty.
@@ -54,9 +54,6 @@ Kontroler przechwytuje dokładnie token zwrócony przez `tryAcquire()`. Do chwil
 - Zapis nowych alertów jest atomowy. Repozytorium pomija istniejące klucze bez nadpisywania alertów. Wcześniejsze alerty zachowują swoje dane i status, w tym oznaczenie jako przeanalizowane.
 - Potwierdzone alerty są dostępne w lokalnej historii także po ponownym uruchomieniu aplikacji. Użytkownik widzi wynik lub komunikat o błędzie i może ponownie uruchomić operację.
 
-## Decyzje do późniejszego uzgodnienia
+## Kolejność analizy
 
-- Deduplikacja zdarzeń przy ponownym imporcie tych samych logów.
-- Traktowanie nakładających się sekwencji, których zestawy zdarzeń częściowo się pokrywają.
-- Szczegółowe algorytmy reguł, w tym grupowanie zdarzeń i granice przedziałów czasowych.
-- Technologia persystencji oraz sposób realizacji atomowości i unikalności kluczy w tej technologii.
+W każdej grupie reguły sekwencyjne porządkują zdarzenia rosnąco po `Instant`, a następnie leksykograficznie po `UUID.toString()` rosnąco. Po wykryciu rozpoczynają nową sekwencję w tej grupie. Grupowanie, granice okien i zapis kluczy w SQLite określają [decyzje techniczne](decyzje-techniczne.md).

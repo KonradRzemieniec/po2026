@@ -37,7 +37,7 @@ z wykorzystaniem zasad programowania obiektowego.
 
 ## Planowane technologie
 
-- Java 21
+- Java 27
 - JavaFX
 - Maven
 - JUnit 5

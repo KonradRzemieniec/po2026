@@ -113,7 +113,7 @@ Aplikacja powinna udostępniać następujące widoki:
 
 ### WNF-01 – Technologie
 
-- Java 21.
+- Java 27.
 - JavaFX.
 - Maven.
 - JUnit 5.
@@ -218,4 +218,4 @@ Projekt uznaje się za funkcjonalnie ukończony, gdy:
 
 Wersja 0.1 – wstępne wymagania projektowe do wspólnego zatwierdzenia przez autorów.
 
-Szczegółowe formaty logów, sposób przechowywania danych oraz architektura systemu zostaną określone na kolejnych etapach projektowania.
+Podział odpowiedzialności opisuje [architektura systemu](architektura.md). Ustalenia dotyczące zapisu danych, formatów logów i reguł zawiera [rejestr decyzji technicznych](decyzje-techniczne.md).

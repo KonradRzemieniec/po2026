@@ -32,6 +32,10 @@ Desktop.ini
 *.swp
 
 # Application runtime data
+mini-siem.db
+mini-siem.db-journal
+mini-siem.db-wal
+mini-siem.db-shm
 /logs/
 /data/
 /exports/

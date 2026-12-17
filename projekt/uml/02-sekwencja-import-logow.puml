@@ -61,21 +61,27 @@ opt przyjęto zlecenie importu
     loop dla każdego wybranego pliku
         Importer -> Reader : open(file)
         activate Reader
-        Reader --> Importer : LogSource z buforem próbki / błąd otwarcia lub odczytu
+        Reader --> Importer : LogSource / błąd otwarcia
         deactivate Reader
 
-        alt otwarto źródło i odczytano próbkę
-            Importer -> Source : sample()
-            Source --> Importer : próbka
-            opt plik zawiera dane
-                loop dla kolejnych dostępnych parserów, do pierwszego dopasowania
-                    Importer -> Parser : matches(sample)
-                    activate Parser
-                    Parser --> Importer : pasuje / nie pasuje
-                    deactivate Parser
+        alt otwarto źródło
+            loop do pierwszego dopasowania, końca pliku lub błędu
+                Importer -> Source : nextSampleLine()
+                Source --> Importer : wiersz próbki / koniec / błąd
+                opt pobrano wiersz
+                    loop dla kolejnych dostępnych parserów, do pierwszego dopasowania
+                        Importer -> Parser : matches(sample)
+                        activate Parser
+                        Parser --> Importer : pasuje / nie pasuje
+                        deactivate Parser
+                    end
                 end
-
+            end
+            alt błąd odczytu próbki
+                note right of Importer : Odnotuj problem i pomiń plik.
+            else plik zawiera dane
                 alt dopasowano parser
+                    note right of Source : Parsuj od pierwszego wiersza, łącznie z próbką.
                     loop dopóki parser nie zgłosił końca danych ani błędu odczytu
                         Importer -> Parser : parseAndNormalizeNext(source)
                         activate Parser
@@ -87,6 +93,8 @@ opt przyjęto zlecenie importu
                         deactivate Parser
 
                         alt poprawne zdarzenie
+                            Importer -> Source : lineNumber()
+                            Source --> Importer : numer wiersza od 1
                             note right of Importer
                                 Dopisz wyłącznie bezpieczne, znormalizowane pola.
                                 Bez surowej treści i danych uwierzytelniających.
@@ -99,7 +107,9 @@ opt przyjęto zlecenie importu
                     end
 
                     alt osiągnięto koniec danych
-                        note right of Importer : Dołącz zdarzenia z pliku do partii.
+                        Importer -> Source : fileSha256()
+                        Source --> Importer : SHA-256 pliku
+                        note right of Importer : Dołącz do partii ImportRecord dla każdego zdarzenia.
                     else błąd odczytu w trakcie pliku
                         note right of Importer
                             Odnotuj problem i odrzuć zdarzenia z pliku.
@@ -113,15 +123,15 @@ opt przyjęto zlecenie importu
 
             Importer -> Source : close()
             note right of Source : LogImporter zamyka zasób także po wyjątku.
-        else błąd otwarcia lub odczytu próbki
+        else błąd otwarcia
             note right of Importer : Odnotuj problem i pomiń plik.
         end
     end
 
     alt partia zawiera zdarzenia
-        Importer -> Repository : saveBatch(events)
+        Importer -> Repository : saveBatch(records)
         activate Repository
-        note right of Repository : Zachowaj UUID nadany podczas poprawnej normalizacji.
+        note right of Repository : Pomiń powtórzenia pary (SHA-256, numer wiersza).\nZachowaj UUID wcześniej zapisanych zdarzeń.
         Repository --> Importer : liczba zapisanych zdarzeń / błąd zapisu
         deactivate Repository
 

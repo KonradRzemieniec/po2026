@@ -34,7 +34,7 @@ W razie sprzeczności wymagania prowadzącego mają pierwszeństwo.
 
 ## 4. Planowane technologie
 
-- Java 21.
+- Java 27.
 - JavaFX.
 - Maven.
 - JUnit 5.
