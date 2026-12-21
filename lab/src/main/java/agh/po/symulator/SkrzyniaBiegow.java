@@ -31,17 +31,22 @@ public class SkrzyniaBiegow extends Komponent{
         }
     }
 
-    private Sprzeglo sprzeglo = new Sprzeglo();
+    private final Sprzeglo sprzeglo;
 
     public Sprzeglo getSprzeglo() {
         return sprzeglo;
     }
 
     public SkrzyniaBiegow() {
-
+        this(6, new Sprzeglo());
     }
 
     public SkrzyniaBiegow(int iloscBiegow, Sprzeglo sprzeglo) {
+        this(iloscBiegow, sprzeglo, "Manualna", 0, 0);
+    }
+
+    public SkrzyniaBiegow(int iloscBiegow, Sprzeglo sprzeglo, String nazwa, double cena, double waga) {
+        super("", nazwa, cena, waga);
         if (iloscBiegow < 1 || iloscBiegow >= przelozenia.length) {
             throw new IllegalArgumentException("Brak przelozen dla podanej liczby biegow");
         }

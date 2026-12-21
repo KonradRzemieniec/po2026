@@ -1,11 +1,22 @@
 package agh.po.symulator;
 
 public class Samochod {
+    private final String model;
+    private final String numerRejestracyjny;
+    private final double waga;
     private final Silnik silnik;
     private final SkrzyniaBiegow skrzynia;
     private final Pozycja pozycja;
 
     public Samochod(Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
+        this(silnik.getNazwa(), "", 0, silnik, skrzynia, pozycja);
+    }
+
+    public Samochod(String model, String numerRejestracyjny, double waga,
+                    Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
+        this.model = model;
+        this.numerRejestracyjny = numerRejestracyjny;
+        this.waga = waga;
         this.silnik = silnik;
         this.skrzynia = skrzynia;
         this.pozycja = pozycja;
@@ -13,6 +24,18 @@ public class Samochod {
 
     public Samochod() {
         this(new Silnik(), new SkrzyniaBiegow(), new Pozycja());
+    }
+
+    public String getModel() {
+        return model;
+    }
+
+    public String getNumerRejestracyjny() {
+        return numerRejestracyjny;
+    }
+
+    public double getWaga() {
+        return waga;
     }
 
     public void wlacz() {
@@ -98,6 +121,6 @@ public class Samochod {
 
     @Override
     public String toString() {
-        return silnik.getProducent() + " " + silnik.getModel();
+        return (model + " " + numerRejestracyjny).trim();
     }
 }

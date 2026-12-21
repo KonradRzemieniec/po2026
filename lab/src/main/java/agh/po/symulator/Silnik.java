@@ -21,7 +21,11 @@ public class Silnik extends Komponent{
     }
 
     public Silnik(String producent, String model, int maxObroty) {
-        super(producent, model);
+        this(producent, model, maxObroty, 0, 0);
+    }
+
+    public Silnik(String producent, String model, int maxObroty, double cena, double waga) {
+        super(producent, model, cena, waga);
         this.maxObroty = maxObroty;
     }
 

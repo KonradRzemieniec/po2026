@@ -9,7 +9,7 @@
             fx:controller="agh.po.symulatorgui.SamochodController">
 
     <left>
-        <ScrollPane fitToWidth="true" prefWidth="300">
+        <ScrollPane fx:id="detailsScrollPane" fitToWidth="true" prefWidth="300">
             <VBox spacing="10" style="-fx-padding: 10;">
 
                 <TitledPane text="Samochod">
@@ -47,6 +47,13 @@
                 <TitledPane text="Silnik">
                     <VBox spacing="8">
 
+                        <Label text="Nazwa"/>
+                        <TextField fx:id="engineNameTextField" editable="false"/>
+                        <Label text="Cena [zl]"/>
+                        <TextField fx:id="enginePriceTextField" editable="false"/>
+                        <Label text="Waga [kg]"/>
+                        <TextField fx:id="engineWeightTextField" editable="false"/>
+
                         <Label text="Obroty [RPM]"/>
                         <TextField fx:id="rpmTextField"
                                    editable="false"/>
@@ -67,6 +74,13 @@
                 <TitledPane text="Skrzynia biegow">
                     <VBox spacing="8">
 
+                        <Label text="Nazwa"/>
+                        <TextField fx:id="gearboxNameTextField" editable="false"/>
+                        <Label text="Cena [zl]"/>
+                        <TextField fx:id="gearboxPriceTextField" editable="false"/>
+                        <Label text="Waga [kg]"/>
+                        <TextField fx:id="gearboxWeightTextField" editable="false"/>
+
                         <Label text="Aktualny bieg"/>
                         <TextField fx:id="gearTextField"
                                    editable="false"/>
@@ -86,6 +100,13 @@
 
                 <TitledPane text="Sprzeglo">
                     <VBox spacing="8">
+
+                        <Label text="Nazwa"/>
+                        <TextField fx:id="clutchNameTextField" editable="false"/>
+                        <Label text="Cena [zl]"/>
+                        <TextField fx:id="clutchPriceTextField" editable="false"/>
+                        <Label text="Waga [kg]"/>
+                        <TextField fx:id="clutchWeightTextField" editable="false"/>
 
                         <Label text="Stan sprzegla"/>
                         <TextField fx:id="clutchTextField"
@@ -116,7 +137,14 @@
                 <Label text="Wybierz samochod:"/>
 
                 <ComboBox fx:id="carComboBox"
-                          prefWidth="200"/>
+                          prefWidth="230"/>
+                <Button fx:id="removeButton" text="Usun" onAction="#onRemoveButton"/>
+                <Button fx:id="addButton" text="Dodaj nowy" disable="true"/>
+                <Button fx:id="driveButton" text="Jedz do celu" onAction="#onDriveButton">
+                    <tooltip>
+                        <Tooltip text="Cel znajduje sie na srodku mapy. Wlacz silnik i wrzuc bieg."/>
+                    </tooltip>
+                </Button>
 
             </HBox>
 
