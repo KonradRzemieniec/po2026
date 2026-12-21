@@ -82,7 +82,7 @@ public class SamochodController {
                 samochod.getSkrzynia().getAktualnyBieg()));
 
         if (samochod.getSkrzynia().getSprzeglo().isStanSprzegla()) {
-            clutchTextField.setText("Wciśnięte");
+            clutchTextField.setText("Wcisniete");
         } else {
             clutchTextField.setText("Zwolnione");
         }
@@ -153,7 +153,7 @@ public class SamochodController {
 
     private void pokazBlad(String wiadomosc) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Błąd");
+        alert.setTitle("Blad");
         alert.setHeaderText(null);
         alert.setContentText(wiadomosc);
         alert.showAndWait();

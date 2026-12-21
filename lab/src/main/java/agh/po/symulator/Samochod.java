@@ -40,7 +40,7 @@ public class Samochod {
 
     private void wypiszStan() {
         System.out.printf(
-                "Obroty: %d | Bieg: %d | Sprzęgło wciśnięte: %b | Pozycja: %s%n",
+                "Obroty: %d | Bieg: %d | Sprzeglo wcisniete: %b | Pozycja: %s%n",
                 silnik.getObroty(),
                 skrzynia.getAktualnyBieg(),
                 skrzynia.getSprzeglo().isStanSprzegla(),
@@ -60,7 +60,7 @@ public class Samochod {
         auto.wlacz();
         auto.wypiszStan();
 
-        // Próba zmiany biegu przy zwolnionym sprzęgle.
+        // Proba zmiany biegu przy zwolnionym sprzegle.
         try {
             skrzynia.zwiekszBieg();
         } catch (Exception e) {

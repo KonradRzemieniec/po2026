@@ -12,7 +12,7 @@
         <ScrollPane fitToWidth="true" prefWidth="300">
             <VBox spacing="10" style="-fx-padding: 10;">
 
-                <TitledPane text="Samochód">
+                <TitledPane text="Samochod">
                     <VBox spacing="8">
 
                         <Label text="Model"/>
@@ -27,17 +27,17 @@
                         <TextField fx:id="weightTextField"
                                    editable="false"/>
 
-                        <Label text="Prędkość [km/h]"/>
+                        <Label text="Predkosc [km/h]"/>
                         <TextField fx:id="speedTextField"
                                    editable="false"/>
 
                         <HBox spacing="10">
                             <Button fx:id="startButton"
-                                    text="Włącz"
+                                    text="Wlacz"
                                     onAction="#onStartButton"/>
 
                             <Button fx:id="stopButton"
-                                    text="Wyłącz"
+                                    text="Wylacz"
                                     onAction="#onStopButton"/>
                         </HBox>
 
@@ -64,7 +64,7 @@
                     </VBox>
                 </TitledPane>
 
-                <TitledPane text="Skrzynia biegów">
+                <TitledPane text="Skrzynia biegow">
                     <VBox spacing="8">
 
                         <Label text="Aktualny bieg"/>
@@ -84,16 +84,16 @@
                     </VBox>
                 </TitledPane>
 
-                <TitledPane text="Sprzęgło">
+                <TitledPane text="Sprzeglo">
                     <VBox spacing="8">
 
-                        <Label text="Stan sprzęgła"/>
+                        <Label text="Stan sprzegla"/>
                         <TextField fx:id="clutchTextField"
                                    editable="false"/>
 
                         <HBox spacing="10">
                             <Button fx:id="pressClutchButton"
-                                    text="Wciśnij"
+                                    text="Wcisnij"
                                     onAction="#onPressClutchButton"/>
 
                             <Button fx:id="releaseClutchButton"
@@ -113,7 +113,7 @@
 
             <HBox spacing="10" alignment="CENTER_LEFT">
 
-                <Label text="Wybierz samochód:"/>
+                <Label text="Wybierz samochod:"/>
 
                 <ComboBox fx:id="carComboBox"
                           prefWidth="200"/>

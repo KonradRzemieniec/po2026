@@ -14,7 +14,7 @@ public class SkrzyniaBiegow extends Komponent{
 
     public void zwiekszBieg() throws Exception {
         if (!sprzeglo.isStanSprzegla()) {
-            throw new Exception("Sprzęgło nie jest wciśnięte");
+            throw new Exception("Sprzeglo nie jest wcisniete");
         }
 
         if (aktualnyBieg < iloscBiegow) {
@@ -23,7 +23,7 @@ public class SkrzyniaBiegow extends Komponent{
     }
     public void zmniejszBieg() throws Exception {
         if (!sprzeglo.isStanSprzegla()) {
-            throw new Exception("Sprzęgło nie jest wciśnięte");
+            throw new Exception("Sprzeglo nie jest wcisniete");
         }
 
         if (aktualnyBieg > 0) {
@@ -43,7 +43,7 @@ public class SkrzyniaBiegow extends Komponent{
 
     public SkrzyniaBiegow(int iloscBiegow, Sprzeglo sprzeglo) {
         if (iloscBiegow < 1 || iloscBiegow >= przelozenia.length) {
-            throw new IllegalArgumentException("Brak przełożeń dla podanej liczby biegów");
+            throw new IllegalArgumentException("Brak przelozen dla podanej liczby biegow");
         }
         this.iloscBiegow = iloscBiegow;
         this.sprzeglo = sprzeglo;
